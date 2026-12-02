@@ -15,7 +15,7 @@ const stamp = (value) => value === null ? '—' : dateFormat.format(value) + ' U
 const datasets = {
   modules: ['modules', 'modules', 'module_id'],
   detections: ['detections?limit=1000', 'detections', 'detectie_id'],
-  actions: ['actions?limit=1000', 'actions', 'afschrikactie_id'],
+  actions: ['actions/history?limit=1000', 'actions', 'afschrikactie_id'],
   rounds: ['ai/test-rounds', 'test_rounds', 'testronde_id'],
   evaluations: ['ai/evaluations', 'evaluations', 'evaluatie_id'],
 };
@@ -432,7 +432,8 @@ async function refresh() {
   const keys = moduleView ? (selected ? ['modules', 'detections', 'actions'] : ['modules']) : ['modules', 'detections', 'actions', 'rounds', 'evaluations'];
   const entries = keys.map((key) => [key, datasets[key]]);
   const results = await Promise.allSettled(entries.map(([key, [path, collection]]) => {
-    const url = moduleView && key !== 'modules' ? collection + '?limit=30&module_id=' + encodeURIComponent(selected) : path;
+    const route = key === 'actions' ? 'actions/history' : collection;
+    const url = moduleView && key !== 'modules' ? route + '?limit=30&module_id=' + encodeURIComponent(selected) : path;
     return getCollection(url, collection);
   }));
   refreshing = false;

@@ -2,8 +2,8 @@
 /*
  * FlockShield API
  *
- * Start vanuit de hoofdmap van het project:
- * php -S localhost:8000 -t frontend backend/router.php
+ * Start vanuit de map waarin de map "flockshield" staat:
+ * php -S localhost:8000 -t flockshield flockshield/api.php
  *
  * Voorbeeld:
  * http://localhost:8000/api/status
@@ -14,11 +14,15 @@
 // --------------------------------------------------
 
 // Vul deze gegevens in zodra je toegang hebt tot SQL Server.
-$dbHost = "127.0.0.1,15433";
+$dbHost = getenv("FLOCKSHIELD_DB_HOST") ?: "127.0.0.1,15433";
 $dbName = "FlockShield";
 $dbUser = "flockshield_api";
 $dbPass = getenv("FLOCKSHIELD_DB_PASSWORD");
 
+if (is_readable("/etc/flockshield/db-password")) {
+    $dbHost = "10.1.1.88,1433";
+    $dbPass = trim(file_get_contents("/etc/flockshield/db-password"));
+}
 // --------------------------------------------------
 // 2. ALGEMENE API-INSTELLINGEN
 // --------------------------------------------------
@@ -60,22 +64,6 @@ function getRequestData()
     }
 
     return $data;
-}
-
-function moduleFilter()
-{
-    if (!isset($_GET["module_id"])) {
-        return null;
-    }
-
-    $id = filter_var($_GET["module_id"], FILTER_VALIDATE_INT, [
-        "options" => ["min_range" => 1]
-    ]);
-    if ($id === false) {
-        sendJson(["error" => "Ongeldig module_id"], 400);
-    }
-
-    return $id;
 }
 
 // Controleren of een waarde een geldige UUID is.
@@ -183,29 +171,44 @@ elseif ($method === "GET" && $uri === "/api/modules") {
 
 elseif ($method === "GET" && $uri === "/api/detections") {
 
+    // Filter optioneel op module_id voor de live-modulepagina.
     $limit = isset($_GET["limit"])
         ? (int) $_GET["limit"]
-        : 100;
-
+        : 200;
     $limit = max(1, min($limit, 1000));
 
-    $moduleId = moduleFilter();
-    $where = $moduleId === null ? "" : "WHERE module_id = :module_id";
+    $moduleId = null;
+    if (isset($_GET["module_id"])) {
+        $moduleId = filter_var($_GET["module_id"], FILTER_VALIDATE_INT, [
+            "options" => ["min_range" => 1]
+        ]);
+        if ($moduleId === false) {
+            sendJson(["error" => "Ongeldig module_id"], 400);
+        }
+    }
+
+    // JOIN koppelt iedere detectie aan de bijbehorende module.
+    $where = $moduleId === null ? "" : "WHERE d.module_id = :module_id";
     $statement = $db->prepare("
         SELECT TOP ($limit)
-            detectie_id,
-            module_id,
-            detectie_tijdstip,
-            ontvangen_op,
-            betrouwbaarheidsscore,
-            invoerbron,
-            model_versie
-        FROM Detecties
+            d.detectie_id,
+            d.module_id,
+            m.naam AS module_naam,
+            m.module_code,
+            d.detectie_tijdstip,
+            d.ontvangen_op,
+            d.betrouwbaarheidsscore,
+            d.invoerbron,
+            d.model_versie
+        FROM dbo.Detecties d
+        LEFT JOIN dbo.Modules m
+            ON d.module_id = m.module_id
         $where
-        ORDER BY detectie_tijdstip DESC
+        ORDER BY d.detectie_tijdstip DESC
     ");
-    $statement->execute($moduleId === null ? [] : [":module_id" => $moduleId]);
-
+    $statement->execute(
+        $moduleId === null ? [] : [":module_id" => $moduleId]
+    );
     $detections = $statement->fetchAll(PDO::FETCH_ASSOC);
 
     sendJson([
@@ -219,10 +222,13 @@ elseif ($method === "GET" && $uri === "/api/detections") {
 // POST /api/detections
 // --------------------------------------------------
 
+
 elseif ($method === "POST" && $uri === "/api/detections") {
 
+    // 1. De ontvangen JSON uitlezen.
     $data = getRequestData();
 
+    // 2. Controleren of verplichte velden aanwezig zijn.
     $required = [
         "module_id",
         "detectie_tijdstip",
@@ -238,11 +244,15 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         }
     }
 
+    // 3. Module-ID controleren.
     if (!is_numeric($data["module_id"]) ||
         (int) $data["module_id"] < 1) {
-        sendJson(["error" => "Ongeldig module_id"], 400);
+        sendJson([
+            "error" => "Ongeldig module_id"
+        ], 400);
     }
 
+    // 4. Betrouwbaarheidsscore controleren.
     $score = $data["betrouwbaarheidsscore"] ?? null;
 
     if ($score !== null &&
@@ -252,73 +262,147 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         ], 400);
     }
 
+    // 5. Detectie-ID controleren of genereren.
     $detectieId = $data["detectie_id"] ?? null;
 
     if ($detectieId !== null && !isValidUuid($detectieId)) {
-        sendJson(["error" => "Ongeldige detectie_id"], 400);
+        sendJson([
+            "error" => "Ongeldige detectie_id"
+        ], 400);
     }
 
     $detectieTijdstip = normalizeDateTime(
         $data["detectie_tijdstip"]
     );
 
-    $ontvangenOp = gmdate("Y-m-d H:i:s.v");
+    $ontvangenOp = isset($data["ontvangen_op"])
+        ? normalizeDateTime($data["ontvangen_op"])
+        : gmdate("Y-m-d H:i:s.v");
 
     if ($detectieId === null) {
         $detectieId = $db->query("SELECT NEWID()")->fetchColumn();
     }
 
-    $statement = $db->prepare("
-        INSERT INTO Detecties (
-            detectie_id,
-            module_id,
-            detectie_tijdstip,
-            ontvangen_op,
-            betrouwbaarheidsscore,
-            invoerbron,
-            model_versie
-        )
-        VALUES (
-            :detectie_id,
-            :module_id,
-            :detectie_tijdstip,
-            :ontvangen_op,
-            :score,
-            :invoerbron,
-            :model_versie
-        )
-    ");
+    // 6. Willekeurig een mechanisme kiezen.
+    $mechanisms = ["Strobe", "Spin", "Sound"];
+    $selectedMechanism = $mechanisms[array_rand($mechanisms)];
 
-    $statement->execute([
-        ":detectie_id" => $detectieId,
-        ":module_id" => (int) $data["module_id"],
-        ":detectie_tijdstip" => $detectieTijdstip,
-        ":ontvangen_op" => $ontvangenOp,
-        ":score" => $score,
-        ":invoerbron" => $data["invoerbron"],
-        ":model_versie" => $data["model_versie"] ?? null
-    ]);
+    // 7. Een ID voor de afschrikactie genereren.
+    $actionId = $db->query("SELECT NEWID()")->fetchColumn();
 
+    // 8. Beide records opslaan binnen één transactie.
+    try {
+        $db->beginTransaction();
+
+        // De detectie opslaan.
+        $detectionStatement = $db->prepare("
+            INSERT INTO Detecties (
+                detectie_id,
+                module_id,
+                detectie_tijdstip,
+                ontvangen_op,
+                betrouwbaarheidsscore,
+                invoerbron,
+                model_versie
+            )
+            VALUES (
+                :detectie_id,
+                :module_id,
+                :detectie_tijdstip,
+                :ontvangen_op,
+                :score,
+                :invoerbron,
+                :model_versie
+            )
+        ");
+
+        $detectionStatement->execute([
+            ":detectie_id" => $detectieId,
+            ":module_id" => (int) $data["module_id"],
+            ":detectie_tijdstip" => $detectieTijdstip,
+            ":ontvangen_op" => $ontvangenOp,
+            ":score" => $score,
+            ":invoerbron" => $data["invoerbron"],
+            ":model_versie" => $data["model_versie"] ?? null
+        ]);
+
+        // De bijbehorende afschrikactie opslaan.
+        $actionStatement = $db->prepare("
+            INSERT INTO Afschrikacties (
+                afschrikactie_id,
+                module_id,
+                detectie_id,
+                mechanisme_type,
+                opdracht_tijdstip,
+                status
+            )
+            VALUES (
+                :action_id,
+                :module_id,
+                :detectie_id,
+                :mechanisme_type,
+                :command_time,
+                :status
+            )
+        ");
+
+        $actionStatement->execute([
+            ":action_id" => $actionId,
+            ":module_id" => (int) $data["module_id"],
+            ":detectie_id" => $detectieId,
+            ":mechanisme_type" => $selectedMechanism,
+            ":command_time" => gmdate("Y-m-d H:i:s.v"),
+            ":status" => "Pending"
+        ]);
+
+        // Beide databasebewerkingen definitief opslaan.
+        $db->commit();
+
+    } catch (PDOException $e) {
+
+        // Bij een fout beide bewerkingen terugdraaien.
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        sendJson([
+            "error" => "Detectie of afschrikactie opslaan mislukt"
+        ], 500);
+    }
+
+    // 9. Resultaat terugsturen.
     sendJson([
-        "message" => "Detectie opgeslagen",
-        "detectie_id" => $detectieId
+        "message" => "Detectie en afschrikopdracht opgeslagen",
+        "detectie_id" => $detectieId,
+        "afschrikactie_id" => $actionId,
+        "gekozen_mechanisme" => $selectedMechanism,
+        "status" => "Pending"
     ], 201);
 }
 
+
 // --------------------------------------------------
-// 9. AFSCHRIKACTIES OPHALEN
-// GET /api/actions
+// 9A. AFSCHRIKACTIES LEZEN VOOR HET DASHBOARD
+// GET /api/actions/history
+//
+// Deze route leest alleen geregistreerde acties.
+// De status van Pending opdrachten verandert hierdoor NIET.
 // --------------------------------------------------
+elseif ($method === "GET" && $uri === "/api/actions/history") {
 
-elseif ($method === "GET" && $uri === "/api/actions") {
-
-    $limit = isset($_GET["limit"])
-        ? (int) $_GET["limit"]
-        : 100;
-
+    $limit = isset($_GET["limit"]) ? (int) $_GET["limit"] : 100;
     $limit = max(1, min($limit, 1000));
 
-    $moduleId = moduleFilter();
+    $moduleId = null;
+    if (isset($_GET["module_id"])) {
+        $moduleId = filter_var($_GET["module_id"], FILTER_VALIDATE_INT, [
+            "options" => ["min_range" => 1]
+        ]);
+        if ($moduleId === false) {
+            sendJson(["error" => "Ongeldig module_id"], 400);
+        }
+    }
+
     $where = $moduleId === null ? "" : "WHERE module_id = :module_id";
     $statement = $db->prepare("
         SELECT TOP ($limit)
@@ -330,33 +414,127 @@ elseif ($method === "GET" && $uri === "/api/actions") {
             activering_bevestigd_op,
             status,
             foutmelding
-        FROM Afschrikacties
+        FROM dbo.Afschrikacties
         $where
         ORDER BY opdracht_tijdstip DESC
     ");
-    $statement->execute($moduleId === null ? [] : [":module_id" => $moduleId]);
-
+    $statement->execute(
+        $moduleId === null ? [] : [":module_id" => $moduleId]
+    );
     $actions = $statement->fetchAll(PDO::FETCH_ASSOC);
-
-    sendJson([
-        "count" => count($actions),
-        "actions" => $actions
-    ]);
+    sendJson(["count" => count($actions), "actions" => $actions]);
 }
+
+// --------------------------------------------------
+// 9. AFSCHRIKACTIES OPHALEN
+// GET /api/actions
+// --------------------------------------------------
+
+
+elseif ($method === "GET" && $uri === "/api/actions") {
+
+    // De module-ID uit de URL ophalen.
+    $moduleId = $_GET["module_id"] ?? null;
+
+    if (!is_numeric($moduleId) || (int) $moduleId < 1) {
+        sendJson([
+            "error" => "Een geldige module_id is verplicht"
+        ], 400);
+    }
+
+    $moduleId = (int) $moduleId;
+
+    // Controleren hoeveel opdrachten maximaal opgehaald mogen worden.
+    $limit = isset($_GET["limit"])
+        ? (int) $_GET["limit"]
+        : 1;
+
+    $limit = max(1, min($limit, 10));
+
+    try {
+        // Een transactie voorkomt dat twee verzoeken dezelfde
+        // opdracht tegelijkertijd ophalen.
+        $db->beginTransaction();
+
+        // Alleen opdrachten ophalen die nog niet zijn opgepakt.
+        $statement = $db->prepare("
+            SELECT TOP ($limit)
+                afschrikactie_id,
+                module_id,
+                detectie_id,
+                mechanisme_type,
+                opdracht_tijdstip,
+                activering_bevestigd_op,
+                status,
+                foutmelding
+            FROM Afschrikacties WITH (UPDLOCK, READPAST, ROWLOCK)
+            WHERE module_id = :module_id
+              AND status = 'Pending'
+            ORDER BY opdracht_tijdstip ASC
+        ");
+
+        $statement->execute([
+            ":module_id" => $moduleId
+        ]);
+
+        $actions = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        // De opgehaalde opdrachten op In uitvoering zetten.
+        if (count($actions) > 0) {
+
+            $updateStatement = $db->prepare("
+                UPDATE Afschrikacties
+                SET status = 'In uitvoering'
+                WHERE afschrikactie_id = :action_id
+            ");
+
+            foreach ($actions as &$action) {
+
+                $updateStatement->execute([
+                    ":action_id" => $action["afschrikactie_id"]
+                ]);
+
+                $action["status"] = "In uitvoering";
+            }
+
+            unset($action);
+        }
+
+        $db->commit();
+
+        sendJson([
+            "count" => count($actions),
+            "actions" => $actions
+        ]);
+
+    } catch (PDOException $e) {
+
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        sendJson([
+            "error" => "Afschrikacties ophalen mislukt"
+        ], 500);
+    }
+}
+
 
 // --------------------------------------------------
 // 10. NIEUWE AFSCHRIKACTIE ONTVANGEN
 // POST /api/actions
 // --------------------------------------------------
 
+
 elseif ($method === "POST" && $uri === "/api/actions") {
 
+    // De ontvangen JSON uitlezen.
     $data = getRequestData();
 
+    // Verplichte gegevens controleren.
     $required = [
+        "afschrikactie_id",
         "module_id",
-        "detectie_id",
-        "mechanisme_type",
         "status"
     ];
 
@@ -369,64 +547,67 @@ elseif ($method === "POST" && $uri === "/api/actions") {
         }
     }
 
-    if (!isValidUuid($data["detectie_id"])) {
-        sendJson(["error" => "Ongeldige detectie_id"], 400);
+    // Controleren of het actie-ID een geldige UUID is.
+    if (!isValidUuid($data["afschrikactie_id"])) {
+        sendJson([
+            "error" => "Ongeldige afschrikactie_id"
+        ], 400);
     }
 
+    // Module-ID controleren.
     if (!is_numeric($data["module_id"]) ||
         (int) $data["module_id"] < 1) {
-        sendJson(["error" => "Ongeldig module_id"], 400);
+        sendJson([
+            "error" => "Ongeldig module_id"
+        ], 400);
     }
 
-    $actionId = $db->query("SELECT NEWID()")->fetchColumn();
+    // Alleen deze twee eindstatussen toestaan.
+    $allowedStatuses = ["completed", "failed"];
 
-    $commandTime = isset($data["opdracht_tijdstip"])
-        ? normalizeDateTime($data["opdracht_tijdstip"])
-        : gmdate("Y-m-d H:i:s.v");
+    if (!in_array($data["status"], $allowedStatuses, true)) {
+        sendJson([
+            "error" => "Status moet completed of failed zijn"
+        ], 400);
+    }
 
-    $confirmedTime = isset($data["activering_bevestigd_op"])
-        ? normalizeDateTime($data["activering_bevestigd_op"])
-        : null;
+    // Tijdstip van de bevestiging bepalen.
+    $confirmedTime = gmdate("Y-m-d H:i:s.v");
 
+    // Bestaande afschrikactie bijwerken.
     $statement = $db->prepare("
-        INSERT INTO Afschrikacties (
-            afschrikactie_id,
-            module_id,
-            detectie_id,
-            mechanisme_type,
-            opdracht_tijdstip,
-            activering_bevestigd_op,
-            status,
-            foutmelding
-        )
-        VALUES (
-            :action_id,
-            :module_id,
-            :detectie_id,
-            :mechanisme_type,
-            :command_time,
-            :confirmed_time,
-            :status,
-            :foutmelding
-        )
+        UPDATE Afschrikacties
+        SET
+            status = :status,
+            activering_bevestigd_op = :confirmed_time,
+            foutmelding = :foutmelding
+        WHERE afschrikactie_id = :action_id
+          AND module_id = :module_id
+          AND status = 'In uitvoering'
     ");
 
     $statement->execute([
-        ":action_id" => $actionId,
-        ":module_id" => (int) $data["module_id"],
-        ":detectie_id" => $data["detectie_id"],
-        ":mechanisme_type" => $data["mechanisme_type"],
-        ":command_time" => $commandTime,
-        ":confirmed_time" => $confirmedTime,
         ":status" => $data["status"],
-        ":foutmelding" => $data["foutmelding"] ?? null
+        ":confirmed_time" => $confirmedTime,
+        ":foutmelding" => $data["foutmelding"] ?? null,
+        ":action_id" => $data["afschrikactie_id"],
+        ":module_id" => (int) $data["module_id"]
     ]);
 
+    // Controleren of er daadwerkelijk een bestaande rij is bijgewerkt.
+    if ($statement->rowCount() === 0) {
+        sendJson([
+            "error" => "Afschrikactie niet gevonden of niet in uitvoering"
+        ], 404);
+    }
+
     sendJson([
-        "message" => "Afschrikactie opgeslagen",
-        "afschrikactie_id" => $actionId
-    ], 201);
+        "message" => "Afschrikactie bijgewerkt",
+        "afschrikactie_id" => $data["afschrikactie_id"],
+        "status" => $data["status"]
+    ]);
 }
+
 
 // --------------------------------------------------
 // 11. ENERGIEMETINGEN OPHALEN
@@ -673,59 +854,148 @@ elseif ($method === "POST" && $uri === "/api/ai/evaluations") {
 // GET /api/dashboard
 // --------------------------------------------------
 
+
 elseif ($method === "GET" && $uri === "/api/dashboard") {
 
-    $modules = $db->query("
-        SELECT
-            COUNT(*) AS total
+    // Bepalen hoeveel dagen de grafiek moet tonen.
+    $days = isset($_GET["days"])
+        ? (int) $_GET["days"]
+        : 7;
+
+    if (!in_array($days, [7, 14], true)) {
+        sendJson([
+            "error" => "Days moet 7 of 14 zijn"
+        ], 400);
+    }
+
+    // --------------------------------
+    // 1. Aantal geregistreerde modules
+    // --------------------------------
+
+    $totalModules = $db->query("
+        SELECT COUNT(*)
         FROM Modules
-    ")->fetch(PDO::FETCH_ASSOC);
-
-    $detectionsToday = $db->query("
-        SELECT COUNT(*)
-        FROM Detecties
-        WHERE CAST(detectie_tijdstip AS DATE) =
-              CAST(SYSUTCDATETIME() AS DATE)
     ")->fetchColumn();
 
-    $actionsToday = $db->query("
+    // --------------------------------
+    // 2. Aantal actieve modules
+    // --------------------------------
+
+    // Pas deze statuswaarden aan als jouw database
+    // andere waarden gebruikt.
+    $activeModules = $db->query("
         SELECT COUNT(*)
-        FROM Afschrikacties
-        WHERE CAST(opdracht_tijdstip AS DATE) =
-              CAST(SYSUTCDATETIME() AS DATE)
+        FROM Modules
+        WHERE LOWER(LTRIM(RTRIM(status)))
+              IN ('actief', 'active', 'online')
     ")->fetchColumn();
+
+    // --------------------------------
+    // 3. Aantal recente detecties
+    // --------------------------------
+
+    // Het dashboard toont maximaal 200 recente detecties.
+    $recentDetections = $db->query("
+        SELECT COUNT(*)
+        FROM (
+            SELECT TOP 200 detectie_id
+            FROM Detecties
+            ORDER BY detectie_tijdstip DESC
+        ) AS RecentDetections
+    ")->fetchColumn();
+
+    // --------------------------------
+    // 4. Laatste detectie
+    // --------------------------------
 
     $latestDetection = $db->query("
         SELECT TOP 1
-            detectie_id,
-            module_id,
-            detectie_tijdstip,
-            betrouwbaarheidsscore,
-            invoerbron
-        FROM Detecties
-        ORDER BY detectie_tijdstip DESC
+            d.detectie_id,
+            d.detectie_tijdstip,
+            d.betrouwbaarheidsscore,
+            d.invoerbron,
+            m.naam AS module_naam
+        FROM Detecties d
+        LEFT JOIN Modules m
+            ON d.module_id = m.module_id
+        ORDER BY d.detectie_tijdstip DESC
     ")->fetch(PDO::FETCH_ASSOC);
 
+    // --------------------------------
+    // 5. Detecties per dag voor de grafiek
+    // --------------------------------
+
+    $today = new DateTimeImmutable(
+        "today",
+        new DateTimeZone("UTC")
+    );
+
+    $startDate = $today->modify("-" . ($days - 1) . " days");
+
+    $statement = $db->prepare("
+        SELECT
+            CONVERT(varchar(10), CAST(detectie_tijdstip AS date), 23)
+                AS detection_date,
+            COUNT(*) AS total
+        FROM Detecties
+        WHERE detectie_tijdstip >= :start_date
+          AND detectie_tijdstip < :end_date
+        GROUP BY CAST(detectie_tijdstip AS date)
+        ORDER BY CAST(detectie_tijdstip AS date)
+    ");
+
+    $statement->execute([
+        ":start_date" => $startDate->format("Y-m-d 00:00:00"),
+        ":end_date" => $today->modify("+1 day")->format("Y-m-d 00:00:00")
+    ]);
+
+    $dailyResults = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+    // Eerst alle dagen vullen met 0 detecties.
+    $dailyDetections = [];
+
+    for ($i = 0; $i < $days; $i++) {
+        $date = $startDate->modify("+$i days")->format("Y-m-d");
+
+        $dailyDetections[$date] = 0;
+    }
+
+    // Daarna de echte aantallen invullen.
+    foreach ($dailyResults as $result) {
+        $dailyDetections[$result["detection_date"]] =
+            (int) $result["total"];
+    }
+
+    // --------------------------------
+    // 6. Modulestatussen
+    // --------------------------------
+
     $moduleStatuses = $db->query("
-        SELECT status, COUNT(*) AS aantal
+        SELECT
+            status,
+            COUNT(*) AS aantal
         FROM Modules
         GROUP BY status
     ")->fetchAll(PDO::FETCH_ASSOC);
 
+    // --------------------------------
+    // 7. JSON terugsturen
+    // --------------------------------
+
     sendJson([
         "modules" => [
-            "total" => (int) $modules["total"],
+            "total" => (int) $totalModules,
+            "active" => (int) $activeModules,
             "statuses" => $moduleStatuses
         ],
         "detections" => [
-            "today" => (int) $detectionsToday,
-            "latest" => $latestDetection ?: null
-        ],
-        "actions" => [
-            "today" => (int) $actionsToday
+            "recent_count" => (int) $recentDetections,
+            "latest" => $latestDetection ?: null,
+            "daily" => $dailyDetections
         ]
     ]);
 }
+
 
 // --------------------------------------------------
 // 17. ONBEKEND ENDPOINT
