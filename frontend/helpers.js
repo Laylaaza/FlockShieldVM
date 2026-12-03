@@ -116,7 +116,6 @@ function describeEvent(event) {
 
   if (event.type === "detection") {
     title = "Detectie";
-    detail = event.zone ? "zone " + event.zone : "zone onbekend";
     // zekerheid en modules tonen we alleen als de API ze meestuurt
     if (isNumber(event.confidence)) {
       detail = detail + ", zekerheid " + event.confidence + "%";
@@ -126,7 +125,6 @@ function describeEvent(event) {
     }
   } else if (event.type === "deterrent_started") {
     title = "Verjaging gestart";
-    detail = event.zone ? "zone " + event.zone : "zone onbekend";
     if (Array.isArray(event.moduleIds)) {
       detail = detail + ", module " + event.moduleIds.join(", ");
     }
@@ -142,10 +140,9 @@ function describeEvent(event) {
     detail = "Activering onbevestigd";
   } else if (event.type === "action_failed") {
     title = "Actie mislukt";
-    detail = event.zone ? "zone " + event.zone : "zone onbekend";
   }
 
-  return { title: title, detail: detail };
+  return { title: title, detail: detail.replace(/^, /, "") };
 }
 
 function addEventItem(list, event, withDate) {

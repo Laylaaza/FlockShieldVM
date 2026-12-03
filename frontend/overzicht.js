@@ -1,11 +1,3 @@
-// de zones en maten moeten kloppen met de svg in index.html
-const ZONES = ["A", "B", "C", "D"];
-const FIELD_WIDTH = 400;
-const FIELD_HEIGHT = 300;
-
-// svg-onderdelen maak je met deze naamruimte, anders tekent de browser ze niet
-const SVG_NS = "http://www.w3.org/2000/svg";
-
 function updateTiles(modulesData, eventsData) {
   const modules = modulesData.modules;
   const serverTime = modulesData.serverTime;
@@ -94,7 +86,7 @@ function updateTiles(modulesData, eventsData) {
     setText("last-detection-note", "Nog geen detecties");
   } else {
     setText("last-detection-value", formatTime(lastDetection.time, false));
-    let note = lastDetection.zone ? "Zone " + lastDetection.zone : "Zone onbekend";
+    let note = "Detectie geregistreerd";
     if (isNumber(lastDetection.confidence)) {
       note = note + ", zekerheid " + lastDetection.confidence + "%";
     }
@@ -104,23 +96,8 @@ function updateTiles(modulesData, eventsData) {
 
 function updateSituation(modulesData, alertCount) {
   // een offline module telt niet mee: we weten niet of die nog actief is
-  const activeZones = [];
-  let onlineCount = 0;
-  for (const zone of ZONES) {
-    for (const module of modulesData.modules) {
-      const status = getModuleStatus(module, modulesData.serverTime);
-      if (module.zone === zone && module.isActive && status !== "offline") {
-        activeZones.push(zone);
-        break;
-      }
-    }
-  }
-  for (const module of modulesData.modules) {
-    if (getModuleStatus(module, modulesData.serverTime) !== "offline") {
-      onlineCount++;
-    }
-  }
-
+  const onlineCount = modulesData.modules.filter(module => getModuleStatus(module, modulesData.serverTime) !== "offline").length;
+  const active = modulesData.modules.some(module => module.isActive && getModuleStatus(module, modulesData.serverTime) !== "offline");
   const bar = document.getElementById("situation-bar");
   if (modulesData.modules.length === 0) {
     bar.className = "situation";
@@ -131,9 +108,9 @@ function updateSituation(modulesData, alertCount) {
   } else if (onlineCount === 0) {
     bar.className = "situation";
     setText("situation-text", "■ Alle modules zijn offline");
-  } else if (activeZones.length > 0) {
+  } else if (active) {
     bar.className = "situation situation-active";
-    setText("situation-text", "▲ Verjaging actief in zone " + activeZones.join(", "));
+    setText("situation-text", "▲ Recente bevestigde activering");
   } else {
     bar.className = "situation";
     setText("situation-text", "Alles rustig");
@@ -206,136 +183,6 @@ function updateEvents(eventsData) {
   }
 }
 
-function createSvgElement(name, attributes) {
-  const element = document.createElementNS(SVG_NS, name);
-  for (const key in attributes) {
-    element.setAttribute(key, attributes[key]);
-  }
-  return element;
-}
-
-// elke status heeft een eigen vorm, zodat kleur niet het enige verschil is
-// x en y zijn het midden van de vorm
-function createShape(status, x, y) {
-  if (status === "active") {
-    return createSvgElement("polygon", {
-      class: "module-shape",
-      points: x + "," + (y - 11) + " " + (x + 10) + "," + (y + 7) + " " + (x - 10) + "," + (y + 7)
-    });
-  }
-  if (status === "low-battery") {
-    return createSvgElement("polygon", {
-      class: "module-shape",
-      points: (x - 10) + "," + (y - 8) + " " + (x + 10) + "," + (y - 8) + " " + x + "," + (y + 10)
-    });
-  }
-  if (status === "offline") {
-    return createSvgElement("rect", { class: "module-shape", x: x - 8, y: y - 8, width: 16, height: 16 });
-  }
-  return createSvgElement("circle", { class: "module-shape", cx: x, cy: y, r: 9 });
-}
-
-// de modules van een zone staan verdeeld langs de rand van het veld
-// bij 2 modules op 1/3 en 2/3 van de rand
-function getModulePosition(zone, index, count) {
-  const fraction = (index + 1) / (count + 1);
-  if (zone === "A") {
-    return { x: 0, y: Math.round(FIELD_HEIGHT * fraction) };
-  }
-  if (zone === "B") {
-    return { x: Math.round(FIELD_WIDTH * fraction), y: 0 };
-  }
-  if (zone === "C") {
-    return { x: FIELD_WIDTH, y: Math.round(FIELD_HEIGHT * fraction) };
-  }
-  return { x: Math.round(FIELD_WIDTH * fraction), y: FIELD_HEIGHT };
-}
-
-// de tekst staat buiten het veld, anchor bepaalt aan welke kant van het punt de tekst begint
-function getLabelPosition(zone, x, y) {
-  if (zone === "A") {
-    return { x: x - 16, nameY: y - 4, statusY: y + 11, anchor: "end" };
-  }
-  if (zone === "B") {
-    return { x: x, nameY: y - 30, statusY: y - 16, anchor: "middle" };
-  }
-  if (zone === "C") {
-    return { x: x + 16, nameY: y - 4, statusY: y + 11, anchor: "start" };
-  }
-  return { x: x, nameY: y + 26, statusY: y + 41, anchor: "middle" };
-}
-
-function createModule(module, status, zone, position) {
-  const label = getLabelPosition(zone, position.x, position.y);
-
-  // de klasse bepaalt de kleur, bijvoorbeeld module-offline is rood
-  const group = createSvgElement("g", { class: "module module-" + status, id: "module-" + module.id });
-  group.appendChild(createShape(status, position.x, position.y));
-
-  const name = createSvgElement("text", { class: "module-name", x: label.x, y: label.nameY, "text-anchor": label.anchor });
-  name.textContent = "Module " + module.id;
-  group.appendChild(name);
-
-  let statusWord = STATUS_TEXT[status];
-  if (status === "low-battery") {
-    statusWord = statusWord + " " + module.battery + "%";
-  }
-  const statusText = createSvgElement("text", { class: "module-status", x: label.x, y: label.statusY, "text-anchor": label.anchor });
-  statusText.textContent = statusWord;
-  group.appendChild(statusText);
-
-  return group;
-}
-
-function drawMap(modulesData) {
-  // de oude modules weghalen, anders komen ze er elke 5 seconden bij
-  const layer = document.getElementById("modules-layer");
-  layer.textContent = "";
-
-  const descriptions = [];
-  const activeZones = [];
-
-  for (const zone of ZONES) {
-    const zoneModules = [];
-    let zoneIsActive = false;
-    for (const module of modulesData.modules) {
-      if (module.zone === zone) {
-        zoneModules.push(module);
-        // een offline module telt niet mee als actief
-        if (module.isActive && getModuleStatus(module, modulesData.serverTime) !== "offline") {
-          zoneIsActive = true;
-        }
-      }
-    }
-
-    const zoneElement = document.getElementById("zone-" + zone.toLowerCase());
-    if (zoneIsActive) {
-      zoneElement.classList.add("zone-active");
-      activeZones.push(zone);
-    } else {
-      zoneElement.classList.remove("zone-active");
-    }
-
-    for (let i = 0; i < zoneModules.length; i++) {
-      const module = zoneModules[i];
-      const status = getModuleStatus(module, modulesData.serverTime);
-      const position = getModulePosition(zone, i, zoneModules.length);
-      layer.appendChild(createModule(module, status, zone, position));
-      descriptions.push("module " + module.id + " " + STATUS_TEXT[status].toLowerCase());
-    }
-  }
-
-  // schermlezers lezen de tekst in de tekening niet, daarom een samenvatting in aria-label
-  let activeText = "geen";
-  if (activeZones.length > 0) {
-    activeText = activeZones.join(", ");
-  }
-  document.getElementById("field-map").setAttribute(
-    "aria-label",
-    "Veldkaart. Actieve zones: " + activeText + ". " + descriptions.join(", ") + "."
-  );
-}
-
 async function loadOverview() {
   let modulesData;
   let eventsData;
@@ -352,7 +199,6 @@ async function loadOverview() {
 
   updateConnectionStatus(modulesData);
   updateTiles(modulesData, eventsData);
-  drawMap(modulesData);
   const alertCount = updateAlerts(modulesData);
   updateSituation(modulesData, alertCount);
   updateEvents(eventsData);

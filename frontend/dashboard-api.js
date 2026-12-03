@@ -56,7 +56,7 @@ async function getModules() {
 
     modules.push({
       id: id,
-      zone: apiModule.zone,
+
       battery: toNumberOrNull(apiModule.accu_procent),
       lastContact: toIsoUtc(apiModule.laatst_contact),
       isActive: isActive
@@ -66,9 +66,9 @@ async function getModules() {
   return { serverTime, modules, query };
 }
 
-async function getEvents(limit, modulesData) {
+async function getEvents(limit, modulesData, includeAll = false) {
   const module = modulesData.modules[0];
-  if (!module) return { events: [] };
+  if (!module) return { events: [], actionRecords: [] };
   const detectionsData = await fetchJson("/detections?limit=" + limit + modulesData.query);
   const actionsData = await fetchJson("/actions?limit=" + limit + modulesData.query);
   if (!Array.isArray(detectionsData.detections) || !Array.isArray(actionsData.actions)) {
@@ -84,18 +84,27 @@ async function getEvents(limit, modulesData) {
   const actionsByDetection = {};
   const detectionsWithAction = {};
   const events = [];
+  const actionRecords = [];
 
   for (const action of actionsData.actions.filter(row => Number(row.module_id) === module.id && toIsoUtc(row.opdracht_tijdstip))) {
     const detectionId = action.detectie_id ? String(action.detectie_id).toLowerCase() : String(action.afschrikactie_id);
     const detection = detectionsById[detectionId];
     detectionsWithAction[detectionId] = true;
+    const failed = Boolean(action.foutmelding) || String(action.status).trim().toLowerCase() === FAILED_STATUS;
+    const time = toIsoUtc(action.opdracht_tijdstip);
+    const confirmation = toIsoUtc(action.activering_bevestigd_op);
+    const detectionTime = detection && toIsoUtc(detection.detectie_tijdstip);
+    const confirmed = !failed && confirmation && confirmation >= time;
+    const reactionTimeMs = confirmed && detectionTime && time >= detectionTime
+      ? Date.parse(confirmation) - Date.parse(detectionTime) : null;
+    if (includeAll) actionRecords.push({ time, reactionTimeMs, status: failed ? "failed" : confirmed ? "confirmed" : "pending" });
 
-    if (action.foutmelding || String(action.status).toLowerCase() === FAILED_STATUS) {
+    if (failed) {
       events.push({
         id: action.afschrikactie_id,
         time: toIsoUtc(action.opdracht_tijdstip),
         type: "action_failed",
-        zone: detection?.zone || module.zone
+
       });
       continue;
     }
@@ -138,7 +147,7 @@ async function getEvents(limit, modulesData) {
       id: first.afschrikactie_id,
       time: toIsoUtc(first.opdracht_tijdstip),
       type: group.some(action => toIsoUtc(action.activering_bevestigd_op)) ? "deterrent_started" : "action_pending",
-      zone: detection?.zone || module.zone,
+
       moduleIds: moduleIds,
       responseTimeMs: responseTimeMs
     });
@@ -150,7 +159,7 @@ async function getEvents(limit, modulesData) {
       id: detection.detectie_id,
       time: toIsoUtc(detection.detectie_tijdstip),
       type: "detection",
-      zone: detection.zone || module.zone,
+
       moduleId: Number(detection.module_id),
       confidence: score === null ? null : Math.round(score * 100),
       actionTaken: detectionsWithAction[String(detection.detectie_id).toLowerCase()] === true
@@ -161,5 +170,5 @@ async function getEvents(limit, modulesData) {
     return new Date(b.time) - new Date(a.time);
   });
 
-  return { events: events.slice(0, limit) };
+  return { events: includeAll ? events : events.slice(0, limit), actionRecords };
 }

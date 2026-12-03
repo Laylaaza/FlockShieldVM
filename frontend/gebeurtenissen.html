@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gebeurtenissen - FlockShield</title>
-  <link rel="stylesheet" href="style.css?v=sten1">
+  <link rel="stylesheet" href="style.css?v=period1">
 </head>
 <body>
   <header>
@@ -23,33 +23,34 @@
     <h1>Gebeurtenissen</h1>
 
     <section class="card">
-      <div class="filters">
-        <label>
-          Zone
-          <select id="zone-filter">
-            <option value="">Alle zones</option>
-            <option value="A">Zone A</option>
-            <option value="B">Zone B</option>
-            <option value="C">Zone C</option>
-            <option value="D">Zone D</option>
-          </select>
-        </label>
-
-        <label>
-          Datum
-          <input type="date" id="date-filter">
-        </label>
-
-        <button type="button" id="reset-filters">Filters wissen</button>
+      <div class="period-toolbar">
+        <details id="date-picker" class="date-picker">
+          <summary><span>Datumfilter</span><strong id="date-selection">Alle beschikbare datums</strong></summary>
+          <form id="period-form" class="filters">
+            <label>Weergave<select id="date-mode"><option value="day">Eén dag</option><option value="range">Periode</option></select></label>
+            <label>Datum / vanaf<input type="date" id="date-from" required></label>
+            <label id="date-end" hidden>Tot en met<input type="date" id="date-to" disabled></label>
+            <button type="submit">Toepassen</button>
+            <button type="button" id="reset-filters">Wis filter</button>
+          </form>
+        </details>
+        <button type="button" id="open-statistics" disabled>Bekijk statistieken</button>
       </div>
-
-      <p id="events-count" class="events-count"></p>
+      <p class="period-note">Gebaseerd op maximaal 1.000 recente detecties en 1.000 afschrikopdrachten. Datums volgen de tijdzone van je browser.</p>
+      <p id="events-count" class="events-count" role="status">Detecties laden…</p>
       <ol id="events-list" class="events-list"></ol>
     </section>
   </main>
 
-  <script src="dashboard-api.js?v=sten1"></script>
-  <script src="helpers.js?v=sten1"></script>
-  <script src="gebeurtenissen.js?v=sten1"></script>
+  <dialog id="period-statistics" aria-labelledby="statistics-title">
+    <div class="card-header"><h2 id="statistics-title">Statistieken</h2><form method="dialog"><button autofocus>Sluiten</button></form></div>
+    <p id="stats-selection" class="period-note"></p>
+    <dl id="period-metrics" class="period-metrics"></dl>
+    <h3 id="period-chart-title">Detecties per dag</h3>
+    <ol id="period-chart" class="period-chart"></ol>
+  </dialog>
+  <script src="dashboard-api.js?v=period1"></script>
+  <script src="helpers.js?v=period1"></script>
+  <script src="gebeurtenissen.js?v=period1"></script>
 </body>
 </html>

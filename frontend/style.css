@@ -139,10 +139,6 @@ input:focus-visible {
   margin-top: 20px;
 }
 
-.map-card {
-  flex: 2 1 560px;
-  min-width: 0;
-}
 
 .side {
   flex: 1 1 320px;
@@ -181,39 +177,6 @@ input:focus-visible {
   color: #1D5BBF;
 }
 
-#field-map {
-  display: block;
-  width: 100%;
-  max-width: 700px;
-  height: auto;
-  margin: 0 auto;
-}
-
-.zone {
-  fill: #EEF2F5;
-  stroke: #9AA6B5;
-  stroke-width: 1.5;
-}
-
-.zone-active {
-  fill: #DCE8FA;
-  stroke: #1D5BBF;
-  stroke-width: 3;
-}
-
-.crop-field {
-  fill: #F7F9FA;
-  stroke: #9AA6B5;
-  stroke-width: 1.5;
-}
-
-.zone-label {
-  font-size: 12px;
-  font-weight: 600;
-  fill: #3A4556;
-  text-anchor: middle;
-}
-
 .module-name {
   font-size: 12px;
   font-weight: 700;
@@ -224,44 +187,6 @@ input:focus-visible {
   font-size: 12px;
   fill: #4A5565;
 }
-
-.module-shape {
-  stroke: #FFFFFF;
-  stroke-width: 2;
-}
-
-.module-calm .module-shape {
-  fill: #596273;
-}
-
-.module-active .module-shape {
-  fill: #1D5BBF;
-}
-
-.module-low-battery .module-shape {
-  fill: #B54708;
-}
-
-.module-offline .module-shape {
-  fill: #B42318;
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 12px 0 0;
-  padding: 12px 0 0;
-  list-style: none;
-  border-top: 1px solid #E6EBF0;
-  font-size: 14px;
-  color: #4A5565;
-}
-
-.legend-calm { color: #596273; }
-.legend-active { color: #1D5BBF; }
-.legend-low-battery { color: #B54708; }
-.legend-offline { color: #B42318; }
 
 .alerts-list,
 .events-list {
@@ -362,3 +287,21 @@ button {
   font-size: 14px;
   color: #4A5565;
 }
+.columns { grid-template-columns: minmax(0, 1fr); }
+.period-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem; }
+.date-picker { flex: 1 1 18rem; }
+.date-picker summary { cursor: pointer; border: 1px solid #d5dce5; border-radius: .5rem; padding: .65rem .8rem; }
+.date-picker summary span { margin-right: .55rem; }
+.date-picker .filters { margin-top: .75rem; }
+[hidden] { display: none !important; }
+.period-toolbar button, #period-statistics button { padding: .65rem .85rem; border: 1px solid #243955; border-radius: .5rem; background: #243955; color: white; cursor: pointer; }
+.period-toolbar button:disabled { opacity: .5; cursor: default; }
+.period-note { color: #526276; font-size: .88rem; }
+#period-statistics { width: min(45rem, calc(100vw - 2rem)); max-height: 85vh; border: 1px solid #d5dce5; border-radius: .8rem; padding: 1.25rem; }
+#period-statistics::backdrop { background: #17263b80; }
+.period-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; }
+.period-metric { background: #f0f3f7; border-radius: .5rem; padding: .6rem; }
+.period-metric dd { margin: .25rem 0 0; font-weight: 700; }
+.period-chart { display: grid; gap: .25rem; padding: 0; list-style: none; }
+.period-bar { display: grid; grid-template-columns: 6rem 1fr 2rem; gap: .5rem; align-items: center; }
+.period-bar meter { width: 100%; }
