@@ -1,67 +1,104 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="nl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f9">
-  <title>Live module · FlockShield</title>
-  <link rel="stylesheet" href="analysis.css?v=4">
-  <script type="module" src="analysis.js?v=4"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overzicht - FlockShield</title>
+  <link rel="stylesheet" href="style.css?v=sten1">
 </head>
-<body data-view="modules">
-  <a class="skip" href="#main">Naar inhoud</a>
-  <header class="app-header">
-    <div class="shell header-content">
-      <a class="brand" href="index.html"><span class="brand-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 21s7-3 7-9V5l-7-3-7 3v7c0 6 7 9 7 9Z"/><path d="m8 13 4-4 4 4m-4-4v7"/></svg>
-      </span>FlockShield</a>
-      <nav aria-label="Hoofdnavigatie">
-        <a href="index.html" aria-current="page">Live module</a>
-        <a href="inzichten.html">Inzichten</a>
-      </nav>
-      <button id="refresh" class="button" type="button">Vernieuwen</button>
-    </div>
+<body>
+  <header>
+    <a href="index.html" class="logo-link">
+      <img src="logo.png" alt="FlockShield" class="logo" width="162" height="52">
+    </a>
+    <nav>
+      <a href="index.html" aria-current="page">Overzicht</a>
+      <a href="gebeurtenissen.html">Gebeurtenissen</a>
+      <a href="inzichten.html">Inzichten</a>
+    </nav>
+    <span id="connection-status">Verbinden...</span>
   </header>
-  <main class="shell" id="main">
-    <div class="page-heading">
-      <div><div class="label-row"><h1>Live module</h1><button class="info" type="button" data-info="live" aria-label="Uitleg over Live module">i</button></div><p>Kies een module om de status en afschrikacties te volgen.</p></div>
-      <span id="sync" role="status">Gegevens laden…</span>
+
+  <main>
+    <h1>Overzicht</h1>
+
+    <div id="situation-bar" class="situation" role="status">
+      <span id="situation-text">Gegevens laden...</span>
+      <span id="situation-alerts" class="situation-alerts"></span>
     </div>
-    <form id="filters" class="module-picker">
-      <label>Module <select name="module" required><option value="">Kies een module</option></select></label>
-      <button id="connect" class="button primary" type="submit" disabled>Verbinden</button>
-      <button id="disconnect" class="button" type="button" hidden>Verbinding stoppen</button>
-    </form>
-    <p id="notice" class="notice" role="status" hidden></p>
-    <section id="module-detail" hidden>
-      <div class="module-heading"><h2 id="module-name"></h2><span id="module-status" class="badge"></span></div>
-      <p id="module-meta"></p>
-      <div class="live-cards">
-        <article class="panel live-card">
-          <h3>Laatste afschrikactie</h3>
-          <strong id="mechanism">—</strong>
-          <small id="action-time"></small>
-        </article>
-        <article class="panel live-card">
-          <div class="label-row"><h3>Activering</h3><button class="info" type="button" data-info="activation" aria-label="Uitleg over activering">i</button></div>
-          <strong id="activation">—</strong>
-          <small id="activation-time"></small>
-        </article>
-        <article class="panel live-card">
-          <h3>Laatste vogeldetectie</h3>
-          <strong id="latest-detection">—</strong>
-          <small id="detection-source"></small>
-        </article>
+
+    <section class="tiles">
+      <div class="tile">
+        <div class="tile-label">Modules online</div>
+        <div class="tile-value" id="online-modules-value">-</div>
+        <div class="tile-note" id="online-modules-note">Laden...</div>
       </div>
 
-      <section class="panel log" id="logboek">
-        <header><div><h2>Gebeurtenissen</h2><p>Detecties, afschrikacties en geregistreerde fouten</p></div>
-          <label>Type <select id="event-type"><option value="">Alle gebeurtenissen</option><option value="detection">Detecties</option><option value="action">Afschrikacties</option><option value="error">Fouten</option></select></label>
-        </header>
-        <div id="events"></div>
-        <footer><small id="event-count"></small><div><button class="button" id="prev" type="button">Vorige</button> <button class="button" id="next" type="button">Volgende</button></div></footer>
-      </section>
+      <div class="tile">
+        <div class="tile-label">Laagste accu</div>
+        <div class="tile-value" id="lowest-battery-value">-</div>
+        <div class="tile-note" id="lowest-battery-note">Laden...</div>
+      </div>
+
+      <div class="tile">
+        <div class="tile-label">Detecties vandaag</div>
+        <div class="tile-value" id="detections-value">-</div>
+        <div class="tile-note" id="detections-note">Laden...</div>
+      </div>
+
+      <div class="tile">
+        <div class="tile-label">Laatste detectie</div>
+        <div class="tile-value" id="last-detection-value">-</div>
+        <div class="tile-note" id="last-detection-note">Laden...</div>
+      </div>
     </section>
+
+    <div class="columns">
+      <section class="card map-card">
+        <h2>Veldkaart</h2>
+        <svg id="field-map" viewBox="-90 -50 600 400" role="img"
+             aria-label="Veldkaart met vier zones: A links, B boven, C rechts en D onder">
+          <polygon id="zone-a" class="zone" points="0,0 80,60 80,240 0,300" />
+          <polygon id="zone-b" class="zone" points="0,0 400,0 320,60 80,60" />
+          <polygon id="zone-c" class="zone" points="400,0 400,300 320,240 320,60" />
+          <polygon id="zone-d" class="zone" points="0,300 400,300 320,240 80,240" />
+          <rect class="crop-field" x="80" y="60" width="240" height="180" />
+
+          <text class="zone-label" x="40" y="155">Zone A</text>
+          <text class="zone-label" x="200" y="35">Zone B</text>
+          <text class="zone-label" x="360" y="155">Zone C</text>
+          <text class="zone-label" x="200" y="275">Zone D</text>
+
+          <g id="modules-layer"></g>
+        </svg>
+
+        <ul class="legend">
+          <li><span class="legend-calm" aria-hidden="true">●</span> Rustig</li>
+          <li><span class="legend-active" aria-hidden="true">▲</span> Actief</li>
+          <li><span class="legend-low-battery" aria-hidden="true">▼</span> Accu laag</li>
+          <li><span class="legend-offline" aria-hidden="true">■</span> Offline</li>
+        </ul>
+      </section>
+
+      <div class="side">
+        <section class="card">
+          <h2>Aandacht nodig</h2>
+          <ul id="alerts-list" class="alerts-list"></ul>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Laatste gebeurtenissen</h2>
+            <a href="gebeurtenissen.html" class="card-link">Alles bekijken</a>
+          </div>
+          <ol id="events-list" class="events-list"></ol>
+        </section>
+      </div>
+    </div>
   </main>
+
+  <script src="dashboard-api.js?v=sten1"></script>
+  <script src="helpers.js?v=sten1"></script>
+  <script src="overzicht.js?v=sten1"></script>
 </body>
 </html>

@@ -1,260 +1,363 @@
-import { getCollection } from './api.js?v=2';
+// de zones en maten moeten kloppen met de svg in index.html
+const ZONES = ["A", "B", "C", "D"];
+const FIELD_WIDTH = 400;
+const FIELD_HEIGHT = 300;
 
-const eventsPage = document.body.dataset.view === 'events';
-const icons = {
-  brand: '<path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m8 13 4-4 4 4m-4-4v8"/>',
-  overview: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  activity: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
-  module: '<rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 12-2l2 3M4 15l2 3a7 7 0 0 0 12-2"/>',
-  arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
-};
+// svg-onderdelen maak je met deze naamruimte, anders tekent de browser ze niet
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-const icon = (name) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
-const number = new Intl.NumberFormat('nl-NL');
-const dateFormat = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const dayFormat = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' });
-const display = (value, fallback = '—') => value == null || value === '' ? fallback : String(value);
-const formatNumber = (value) => value == null ? '—' : number.format(value);
-const active = (module) => ['actief', 'active'].includes(String(module.status ?? '').trim().toLowerCase());
-const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
-const byId = (id) => document.getElementById(id);
+function updateTiles(modulesData, eventsData) {
+  const modules = modulesData.modules;
+  const serverTime = modulesData.serverTime;
 
-function timestamp(value) {
-  if (!value) return null;
-  const input = String(value).replace(' ', 'T');
-  const date = new Date(/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(input) ? input + 'Z' : input);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function score(value) {
-  if (value == null || value === '') return '—';
-  const numeric = Number(value);
-  return Number.isFinite(numeric) && numeric >= 0 && numeric <= 100
-    ? Math.round(numeric <= 1 ? numeric * 100 : numeric) + '%' : display(value);
-}
-
-let modules;
-let detections;
-let loading = false;
-let lastUpdated = '';
-let failures = 0;
-let range = 7;
-let selectedDay;
-let page = 1;
-let selectedModule = eventsPage ? new URLSearchParams(location.search).get('module') ?? '' : '';
-const pageSize = 12;
-
-const nav = (href, label, glyph, selected) =>
-  '<a href="' + href + '"' + (selected ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</a>';
-
-byId('app').innerHTML = '<a class="skip" href="#main">Naar inhoud</a>' +
-  '<header class="site-header"><a class="brand" href="index.html"><span>' + icon('brand') + '</span>FlockShield</a>' +
-  '<nav aria-label="Hoofdnavigatie">' + nav('index.html', 'Live module', 'module', false) + nav('inzichten.html', 'Inzichten', 'overview', false) +
-  nav('gebeurtenissen.html', 'Gebeurtenissen', 'activity', eventsPage) + '</nav>' +
-  '<span class="connection" id="connection" role="status"><i></i> Verbinden…</span></header>' +
-  '<main id="main"><header class="top"><div><h1>' + (eventsPage ? 'Gebeurtenissen' : 'Modules') + '</h1><p>' +
-  (eventsPage ? 'Zoek en bekijk geregistreerde vogeldetecties.' : 'Volg vogeldetecties en de status van je modules.') +
-  '</p></div><div class="refresh-area"><small id="updated"></small><button id="refresh" class="button">' + icon('refresh') + ' Vernieuwen</button></div></header>' +
-  '<div id="notice" class="notice" role="status" hidden></div>' +
-  (eventsPage ? '<section class="panel"><div class="panel-head"><h2>Detectielogboek</h2></div>' +
-    '<div class="filters"><label>Zoeken<input id="search" type="search" placeholder="ID, module, bron of model"></label>' +
-    '<label>Module<select id="module-filter"><option value="">Alle modules</option></select></label>' +
-    '<label>Sorteren<select id="sort"><option value="new">Nieuwste eerst</option><option value="old">Oudste eerst</option></select></label>' +
-    '<button class="button" id="reset" type="button">Wis filters</button></div><div id="events"></div>' +
-    '<div class="pagination"><small id="result" aria-live="polite"></small><div><button class="button" id="prev">Vorige</button><button class="button" id="next">Volgende</button></div></div></section>'
-  : '<div class="stats" id="stats"></div><div class="middle"><section class="panel"><div class="panel-head"><div><h2>Detectieactiviteit</h2><p>Per dag, binnen de opgehaalde detecties</p></div>' +
-    '<div class="segments" role="group" aria-label="Grafiekperiode"><button data-range="7" aria-pressed="true">7 dagen</button><button data-range="14" aria-pressed="false">14 dagen</button></div></div><div id="chart"></div></section>' +
-    '<section class="panel"><div class="panel-head"><div><h2>Modules</h2><p>Kies een module om detecties te zien</p></div></div><div id="modules"></div></section></div>' +
-    '<section class="panel"><div class="panel-head"><h2>Recente detecties</h2><a class="text-link" href="gebeurtenissen.html">Alle gebeurtenissen ' + icon('arrow') + '</a></div><div id="events"></div></section>') + '</main>';
-
-function metric(glyph, label, value, caption) {
-  return '<article class="metric"><span class="tile-icon">' + icon(glyph) + '</span><h2>' + label +
-    '</h2><strong>' + escape(value) + '</strong><small>' + escape(caption) + '</small></article>';
-}
-
-function moduleName(id) {
-  const match = modules?.find((module) => String(module.module_id) === String(id));
-  return match?.naam || match?.module_code || 'Module ' + display(id);
-}
-
-function empty(message) {
-  return '<p class="empty">' + message + '</p>';
-}
-
-function unavailable(label) {
-  return loading ? label + ' laden…' : label + ' tijdelijk niet beschikbaar.';
-}
-
-function renderChart() {
-  const chart = byId('chart');
-  if (!detections) {
-    chart.innerHTML = empty(unavailable('Detecties'));
+  // zonder modules is er niets uit te rekenen
+  if (modules.length === 0) {
+    setText("online-modules-value", "0 / 0");
+    setText("online-modules-note", "Nog geen modules aangemeld");
+    setText("lowest-battery-value", "-");
+    setText("lowest-battery-note", "Geen modules");
+    setText("detections-value", "-");
+    setText("detections-note", "Geen modules");
+    setText("last-detection-value", "-");
+    setText("last-detection-note", "Geen modules");
     return;
   }
-  const key = (date) => [date.getFullYear(), date.getMonth(), date.getDate()].join('-');
-  const counts = new Map();
-  for (const detection of detections) {
-    const date = timestamp(detection.detectie_tijdstip);
-    if (date) counts.set(key(date), (counts.get(key(date)) || 0) + 1);
-  }
-  const today = new Date();
-  const days = Array.from({ length: range }, (_, index) => {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - range + 1 + index);
-    return { date, count: counts.get(key(date)) || 0 };
-  });
-  const highest = Math.max(1, ...days.map(({ count }) => count));
-  if (!days.some(({ date }) => key(date) === selectedDay)) selectedDay = key(today);
-  const selected = days.find(({ date }) => key(date) === selectedDay);
-  const label = (date, count) => date.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) +
-    ' · ' + count + (count === 1 ? ' detectie' : ' detecties');
-  const focusedDay = chart.contains(document.activeElement) ? document.activeElement.dataset.day : null;
-  chart.innerHTML = '<output class="chart-reading" id="chart-reading">' +
-    escape(label(selected.date, selected.count)) + '</output><div class="chart" role="group" aria-label="Kies een dag">' + days.map(({ date, count }) => {
-    const title = escape(label(date, count));
-    const day = key(date);
-    return '<button class="bar-item" type="button" data-day="' + day + '" aria-pressed="' +
-      (day === selectedDay) + '" aria-label="' + title + '" title="' + title + '"><span class="bar-track"><span class="bar" style="--height:' +
-      (count / highest * 100) + '%"></span></span><small>' +
-      (range === 7 ? escape(dayFormat.format(date)) : date.getDate()) + '</small></button>';
-  }).join('') + '</div>';
-  if (focusedDay) chart.querySelector(`[data-day="${focusedDay}"]`)?.focus({ preventScroll: true });
-}
 
-function renderOverview() {
-  const last = timestamp(detections?.[0]?.detectie_tijdstip);
-  byId('stats').innerHTML = metric('module', 'Actieve modules', formatNumber(modules?.filter(active).length),
-    modules ? 'Van ' + number.format(modules.length) + ' geregistreerde modules' : 'Geregistreerde modules') +
-    metric('activity', 'Opgehaalde detecties', formatNumber(detections?.length), 'Maximaal 200 recente detecties') +
-    metric('clock', 'Laatste detectie', last ? dateFormat.format(last) : '—',
-      detections?.length ? moduleName(detections[0].module_id) : 'Meest recente registratie');
-  byId('modules').innerHTML = !modules ? empty(unavailable('Modules')) : !modules.length ? empty('Er zijn nog geen modules geregistreerd.') :
-    '<ul class="module-list">' + modules.map((module) =>
-      '<li><a href="gebeurtenissen.html?module=' + encodeURIComponent(module.module_id) + '"><span class="tile-icon">' + icon('module') + '</span><div><strong>' + escape(moduleName(module.module_id)) +
-      '</strong><small>' + escape([module.module_code, module.module_type].filter(Boolean).join(' · ')) +
-      '</small></div><span class="pill' + (active(module) ? ' active' : '') + '">' + escape(display(module.status, 'Onbekend')) + '</span><span class="module-arrow">' +
-      icon('arrow') + '</span></a></li>').join('') + '</ul>';
-  renderChart();
-}
-
-function renderEvents() {
-  let rows = detections || [];
-  if (eventsPage) {
-    const query = byId('search').value.trim().toLowerCase();
-    const module = selectedModule;
-    rows = rows.filter((item) => (!module || String(item.module_id) === module) &&
-      [item.detectie_id, item.module_id, moduleName(item.module_id), item.invoerbron, item.model_versie]
-        .some((value) => String(value ?? '').toLowerCase().includes(query)));
-    if (byId('sort').value === 'old') rows.reverse();
-    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-    page = Math.min(page, pages);
-    byId('result').textContent = detections ? rows.length + ' van ' + detections.length + ' detecties · Pagina ' + page + ' van ' + pages : '';
-    byId('prev').disabled = page === 1;
-    byId('next').disabled = page >= pages;
-    rows = rows.slice((page - 1) * pageSize, page * pageSize);
-  } else {
-    rows = rows.slice(0, 5);
-  }
-
-  if (!rows.length) {
-    byId('events').innerHTML = empty(!detections ? unavailable('Detecties') :
-      detections.length ? 'Geen detecties gevonden met deze filters.' : 'Er zijn nog geen detecties geregistreerd.');
-    return;
-  }
-  byId('events').innerHTML = '<div class="table-scroll"><table><thead><tr><th>Tijdstip</th><th>Module</th><th>Bron</th><th>Betrouwbaarheid</th>' +
-    (eventsPage ? '<th>Detectie-ID</th>' : '') + '</tr></thead><tbody>' + rows.map((item) => {
-      const date = timestamp(item.detectie_tijdstip);
-      const id = display(item.detectie_id);
-      return '<tr><td><strong>' + escape(date ? dateFormat.format(date) : '—') + '</strong></td><td>' +
-        escape(moduleName(item.module_id)) + '</td><td>' + escape(display(item.invoerbron)) +
-        '</td><td><span class="pill confidence">' + escape(score(item.betrouwbaarheidsscore)) + '</span></td>' +
-        (eventsPage ? '<td><code title="' + escape(id) + '">' + escape(id.length > 16 ? id.slice(0, 12) + '…' : id) + '</code></td>' : '') + '</tr>';
-    }).join('') + '</tbody></table></div>';
-}
-
-function syncModuleFilter() {
-  const filter = byId('module-filter');
-  const ids = new Set([...(modules || []), ...(detections || [])].map((item) => String(item.module_id ?? '')).filter(Boolean));
-  if (selectedModule) ids.add(selectedModule);
-  filter.replaceChildren(new Option('Alle modules', ''), ...[...ids].map((id) => new Option(moduleName(id), id)));
-  filter.value = selectedModule;
-}
-
-async function refresh() {
-  if (loading) return;
-  loading = true;
-  byId('refresh').disabled = true;
-  byId('refresh').setAttribute('aria-busy', 'true');
-  if (!lastUpdated && failures === 0) {
-    if (!eventsPage) renderOverview();
-    renderEvents();
-  }
-  const results = await Promise.allSettled([
-    getCollection('modules', 'modules'),
-    getCollection('detections?limit=200', 'detections'),
-  ]);
-  const [moduleResult, detectionResult] = results;
-  if (moduleResult.status === 'fulfilled') modules = moduleResult.value;
-  if (detectionResult.status === 'fulfilled') detections = detectionResult.value;
-  failures = results.filter(({ status }) => status === 'rejected').length;
-  if (!failures) lastUpdated = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-  loading = false;
-  const status = byId('connection');
-  status.dataset.state = ['online', 'partial', 'offline'][failures];
-  status.innerHTML = '<i></i> ' + ['Verbonden', 'Deels verbonden', 'Niet verbonden'][failures];
-  const notice = byId('notice');
-  const messages = [];
-  if (moduleResult.status === 'rejected') messages.push(modules ? 'Modules tonen de laatst ontvangen gegevens.' : 'Modules konden niet worden opgehaald.');
-  if (detectionResult.status === 'rejected') messages.push(detections ? 'Detecties tonen de laatst ontvangen gegevens.' : 'Detecties konden niet worden opgehaald.');
-  notice.hidden = !failures;
-  const noticeText = messages.join(' ');
-  if (notice.textContent !== noticeText) notice.textContent = noticeText;
-  byId('updated').textContent = lastUpdated ? 'Laatst volledig ververst om ' + lastUpdated : '';
-  byId('refresh').disabled = false;
-  byId('refresh').removeAttribute('aria-busy');
-  if (eventsPage) syncModuleFilter();
-  else renderOverview();
-  renderEvents();
-}
-
-byId('refresh').addEventListener('click', refresh);
-if (eventsPage) {
-  const filterEvents = () => { page = 1; renderEvents(); };
-  byId('search').addEventListener('input', filterEvents);
-  byId('module-filter').addEventListener('change', (event) => {
-    selectedModule = event.currentTarget.value;
-    filterEvents();
-  });
-  byId('sort').addEventListener('change', filterEvents);
-  byId('reset').addEventListener('click', () => {
-    byId('search').value = '';
-    byId('module-filter').value = '';
-    selectedModule = '';
-    byId('sort').value = 'new';
-    filterEvents();
-  });
-  byId('prev').addEventListener('click', () => { page -= 1; renderEvents(); });
-  byId('next').addEventListener('click', () => { page += 1; renderEvents(); });
-} else {
-  const chart = byId('chart');
-  chart.addEventListener('click', (event) => {
-    const day = event.target.closest('[data-day]');
-    if (!day) return;
-    selectedDay = day.dataset.day;
-    for (const button of chart.querySelectorAll('[data-day]')) {
-      button.setAttribute('aria-pressed', String(button === day));
+  // modules online
+  const offlineNumbers = [];
+  for (const module of modules) {
+    if (getModuleStatus(module, serverTime) === "offline") {
+      offlineNumbers.push(module.id);
     }
-    byId('chart-reading').textContent = day.getAttribute('aria-label');
-  });
-  const periods = document.querySelectorAll('[data-range]');
-  for (const button of periods) {
-    button.addEventListener('click', () => {
-      range = Number(button.dataset.range);
-      for (const period of periods) period.setAttribute('aria-pressed', String(period === button));
-      renderChart();
+  }
+  setText("online-modules-value", (modules.length - offlineNumbers.length) + " / " + modules.length);
+  if (offlineNumbers.length === 0) {
+    setText("online-modules-note", "Alle modules online");
+  } else {
+    setText("online-modules-note", offlineNumbers.length + " offline: module " + offlineNumbers.join(", "));
+  }
+
+  if (modules.some(module => getModuleStatus(module, serverTime) === "unknown")) {
+    setText("online-modules-value", "—");
+    setText("online-modules-note", "Geen contacttijd beschikbaar");
+  }
+
+  // laagste accu, modules zonder accu-waarde doen niet mee
+  let lowest = null;
+  for (const module of modules) {
+    if (isNumber(module.battery) && (lowest === null || module.battery < lowest.battery)) {
+      lowest = module;
+    }
+  }
+  if (lowest === null) {
+    setText("lowest-battery-value", "-");
+    setText("lowest-battery-note", "Geen accudata");
+  } else {
+    setText("lowest-battery-value", lowest.battery + "%");
+    if (lowest.battery < LOW_BATTERY_LIMIT) {
+      setText("lowest-battery-note", "Module " + lowest.id + ", onder de grens van " + LOW_BATTERY_LIMIT + "%");
+    } else {
+      setText("lowest-battery-note", "Module " + lowest.id + ", boven de grens van " + LOW_BATTERY_LIMIT + "%");
+    }
+  }
+
+  // detecties vandaag, "vandaag" is dezelfde dag als de servertijd
+  let detections = 0;
+  let deterrents = 0;
+  let noAction = 0;
+  for (const event of eventsData.events) {
+    if (isSameDay(event.time, serverTime)) {
+      if (event.type === "detection") {
+        detections++;
+        if (event.actionTaken === false) {
+          noAction++;
+        }
+      }
+      if (event.type === "deterrent_started") {
+        deterrents++;
+      }
+    }
+  }
+  setText("detections-value", detections);
+  setText("detections-note", deterrents + " verjagingen, " + noAction + " geen actie");
+
+  // laatste detectie, de lijst is nieuwste eerst dus de eerste detectie is de laatste
+  let lastDetection = null;
+  for (const event of eventsData.events) {
+    if (event.type === "detection") {
+      lastDetection = event;
+      break;
+    }
+  }
+  if (lastDetection === null) {
+    setText("last-detection-value", "-");
+    setText("last-detection-note", "Nog geen detecties");
+  } else {
+    setText("last-detection-value", formatTime(lastDetection.time, false));
+    let note = lastDetection.zone ? "Zone " + lastDetection.zone : "Zone onbekend";
+    if (isNumber(lastDetection.confidence)) {
+      note = note + ", zekerheid " + lastDetection.confidence + "%";
+    }
+    setText("last-detection-note", note);
+  }
+}
+
+function updateSituation(modulesData, alertCount) {
+  // een offline module telt niet mee: we weten niet of die nog actief is
+  const activeZones = [];
+  let onlineCount = 0;
+  for (const zone of ZONES) {
+    for (const module of modulesData.modules) {
+      const status = getModuleStatus(module, modulesData.serverTime);
+      if (module.zone === zone && module.isActive && status !== "offline") {
+        activeZones.push(zone);
+        break;
+      }
+    }
+  }
+  for (const module of modulesData.modules) {
+    if (getModuleStatus(module, modulesData.serverTime) !== "offline") {
+      onlineCount++;
+    }
+  }
+
+  const bar = document.getElementById("situation-bar");
+  if (modulesData.modules.length === 0) {
+    bar.className = "situation";
+    setText("situation-text", "Nog geen modules verbonden");
+  } else if (modulesData.modules.every(module => !module.lastContact)) {
+    bar.className = "situation";
+    setText("situation-text", "Modulestatus onbekend");
+  } else if (onlineCount === 0) {
+    bar.className = "situation";
+    setText("situation-text", "■ Alle modules zijn offline");
+  } else if (activeZones.length > 0) {
+    bar.className = "situation situation-active";
+    setText("situation-text", "▲ Verjaging actief in zone " + activeZones.join(", "));
+  } else {
+    bar.className = "situation";
+    setText("situation-text", "Alles rustig");
+  }
+
+  if (alertCount === 0) {
+    setText("situation-alerts", "Geen meldingen");
+  } else if (alertCount === 1) {
+    setText("situation-alerts", "1 melding");
+  } else {
+    setText("situation-alerts", alertCount + " meldingen");
+  }
+}
+
+function addAlert(list, kind, symbol, title, detail) {
+  const item = addElement(list, "li", "alert-item", "");
+
+  // schermlezers lezen de titel, het symbool niet
+  const icon = addElement(item, "span", "alert-icon alert-icon-" + kind, symbol);
+  icon.setAttribute("aria-hidden", "true");
+
+  const text = addElement(item, "div", "", "");
+  addElement(text, "div", "alert-title", title);
+  addElement(text, "div", "alert-detail", detail);
+}
+
+// geeft het aantal meldingen terug
+function updateAlerts(modulesData) {
+  const list = document.getElementById("alerts-list");
+  // leegmaken, anders komen de meldingen er elke 5 seconden bij
+  list.textContent = "";
+  let count = 0;
+
+  for (const module of modulesData.modules) {
+    if (getModuleStatus(module, modulesData.serverTime) === "offline") {
+      let detail = "Nog geen contact gehad";
+      if (module.lastContact) {
+        detail = "Geen data sinds " + formatTime(module.lastContact, false);
+      }
+      addAlert(list, "offline", "■", "Module " + module.id + " is offline", detail);
+      count++;
+    }
+  }
+
+  for (const module of modulesData.modules) {
+    if (getModuleStatus(module, modulesData.serverTime) === "low-battery") {
+      addAlert(list, "low-battery", "▼", "Accu van module " + module.id + " is " + module.battery + "%",
+        "Onder de grens van " + LOW_BATTERY_LIMIT + "%");
+      count++;
+    }
+  }
+
+  if (count === 0) {
+    addElement(list, "li", "events-empty", "Geen meldingen");
+  }
+
+  return count;
+}
+
+function updateEvents(eventsData) {
+  const list = document.getElementById("events-list");
+  list.textContent = "";
+
+  for (let i = 0; i < eventsData.events.length && i < 5; i++) {
+    addEventItem(list, eventsData.events[i], false);
+  }
+
+  if (eventsData.events.length === 0) {
+    addElement(list, "li", "events-empty", "Nog geen gebeurtenissen");
+  }
+}
+
+function createSvgElement(name, attributes) {
+  const element = document.createElementNS(SVG_NS, name);
+  for (const key in attributes) {
+    element.setAttribute(key, attributes[key]);
+  }
+  return element;
+}
+
+// elke status heeft een eigen vorm, zodat kleur niet het enige verschil is
+// x en y zijn het midden van de vorm
+function createShape(status, x, y) {
+  if (status === "active") {
+    return createSvgElement("polygon", {
+      class: "module-shape",
+      points: x + "," + (y - 11) + " " + (x + 10) + "," + (y + 7) + " " + (x - 10) + "," + (y + 7)
     });
   }
+  if (status === "low-battery") {
+    return createSvgElement("polygon", {
+      class: "module-shape",
+      points: (x - 10) + "," + (y - 8) + " " + (x + 10) + "," + (y - 8) + " " + x + "," + (y + 10)
+    });
+  }
+  if (status === "offline") {
+    return createSvgElement("rect", { class: "module-shape", x: x - 8, y: y - 8, width: 16, height: 16 });
+  }
+  return createSvgElement("circle", { class: "module-shape", cx: x, cy: y, r: 9 });
 }
-refresh();
-setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+
+// de modules van een zone staan verdeeld langs de rand van het veld
+// bij 2 modules op 1/3 en 2/3 van de rand
+function getModulePosition(zone, index, count) {
+  const fraction = (index + 1) / (count + 1);
+  if (zone === "A") {
+    return { x: 0, y: Math.round(FIELD_HEIGHT * fraction) };
+  }
+  if (zone === "B") {
+    return { x: Math.round(FIELD_WIDTH * fraction), y: 0 };
+  }
+  if (zone === "C") {
+    return { x: FIELD_WIDTH, y: Math.round(FIELD_HEIGHT * fraction) };
+  }
+  return { x: Math.round(FIELD_WIDTH * fraction), y: FIELD_HEIGHT };
+}
+
+// de tekst staat buiten het veld, anchor bepaalt aan welke kant van het punt de tekst begint
+function getLabelPosition(zone, x, y) {
+  if (zone === "A") {
+    return { x: x - 16, nameY: y - 4, statusY: y + 11, anchor: "end" };
+  }
+  if (zone === "B") {
+    return { x: x, nameY: y - 30, statusY: y - 16, anchor: "middle" };
+  }
+  if (zone === "C") {
+    return { x: x + 16, nameY: y - 4, statusY: y + 11, anchor: "start" };
+  }
+  return { x: x, nameY: y + 26, statusY: y + 41, anchor: "middle" };
+}
+
+function createModule(module, status, zone, position) {
+  const label = getLabelPosition(zone, position.x, position.y);
+
+  // de klasse bepaalt de kleur, bijvoorbeeld module-offline is rood
+  const group = createSvgElement("g", { class: "module module-" + status, id: "module-" + module.id });
+  group.appendChild(createShape(status, position.x, position.y));
+
+  const name = createSvgElement("text", { class: "module-name", x: label.x, y: label.nameY, "text-anchor": label.anchor });
+  name.textContent = "Module " + module.id;
+  group.appendChild(name);
+
+  let statusWord = STATUS_TEXT[status];
+  if (status === "low-battery") {
+    statusWord = statusWord + " " + module.battery + "%";
+  }
+  const statusText = createSvgElement("text", { class: "module-status", x: label.x, y: label.statusY, "text-anchor": label.anchor });
+  statusText.textContent = statusWord;
+  group.appendChild(statusText);
+
+  return group;
+}
+
+function drawMap(modulesData) {
+  // de oude modules weghalen, anders komen ze er elke 5 seconden bij
+  const layer = document.getElementById("modules-layer");
+  layer.textContent = "";
+
+  const descriptions = [];
+  const activeZones = [];
+
+  for (const zone of ZONES) {
+    const zoneModules = [];
+    let zoneIsActive = false;
+    for (const module of modulesData.modules) {
+      if (module.zone === zone) {
+        zoneModules.push(module);
+        // een offline module telt niet mee als actief
+        if (module.isActive && getModuleStatus(module, modulesData.serverTime) !== "offline") {
+          zoneIsActive = true;
+        }
+      }
+    }
+
+    const zoneElement = document.getElementById("zone-" + zone.toLowerCase());
+    if (zoneIsActive) {
+      zoneElement.classList.add("zone-active");
+      activeZones.push(zone);
+    } else {
+      zoneElement.classList.remove("zone-active");
+    }
+
+    for (let i = 0; i < zoneModules.length; i++) {
+      const module = zoneModules[i];
+      const status = getModuleStatus(module, modulesData.serverTime);
+      const position = getModulePosition(zone, i, zoneModules.length);
+      layer.appendChild(createModule(module, status, zone, position));
+      descriptions.push("module " + module.id + " " + STATUS_TEXT[status].toLowerCase());
+    }
+  }
+
+  // schermlezers lezen de tekst in de tekening niet, daarom een samenvatting in aria-label
+  let activeText = "geen";
+  if (activeZones.length > 0) {
+    activeText = activeZones.join(", ");
+  }
+  document.getElementById("field-map").setAttribute(
+    "aria-label",
+    "Veldkaart. Actieve zones: " + activeText + ". " + descriptions.join(", ") + "."
+  );
+}
+
+async function loadOverview() {
+  let modulesData;
+  let eventsData;
+
+  // mislukt het ophalen, dan blijft de oude data staan
+  try {
+    modulesData = await getModules();
+    eventsData = await getEvents(100, modulesData);
+  } catch (error) {
+    console.error(error);
+    showNoConnection();
+    return;
+  }
+
+  updateConnectionStatus(modulesData);
+  updateTiles(modulesData, eventsData);
+  drawMap(modulesData);
+  const alertCount = updateAlerts(modulesData);
+  updateSituation(modulesData, alertCount);
+  updateEvents(eventsData);
+}
+
+// meteen laden en daarna elke 5 seconden opnieuw
+loadOverview();
+setInterval(loadOverview, REFRESH_SECONDS * 1000);
