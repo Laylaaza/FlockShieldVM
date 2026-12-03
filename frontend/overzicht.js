@@ -170,13 +170,67 @@ function updateAlerts(modulesData) {
   return count;
 }
 
+
+let visibleDays = 7;
+let recentDetections = [];
+let previousEvents;
+function drawActivity() {
+  const container = document.getElementById("activity-days");
+  const now = new Date();
+  const counts = new Map();
+  for (const detection of recentDetections) {
+    const key = browserDay(detection.time);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const days = Array.from({ length: visibleDays }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - visibleDays + index + 1);
+    const key = browserDay(date);
+    return { date, key, count: counts.get(key) || 0 };
+  });
+  const max = Math.max(1, ...days.map(day => day.count));
+  for (const link of container.querySelectorAll("[data-day]")) {
+    if (!days.some(day => day.key === link.dataset.day)) link.remove();
+  }
+  days.forEach(({ date, key, count }, index) => {
+    let link = container.querySelector('[data-day="' + key + '"]');
+    if (!link) {
+      link = document.createElement("a");
+      link.className = "activity-day";
+      link.dataset.day = key;
+      link.href = "gebeurtenissen.html?date=" + key;
+      addElement(link, "strong", "", "");
+      const track = addElement(link, "span", "activity-track", "");
+      addElement(track, "span", "activity-bar", "");
+      addElement(link, "small", "", "");
+    }
+    if (container.children[index] !== link) container.insertBefore(link, container.children[index] || null);
+    link.setAttribute("aria-label", key + ": " + count + " detecties");
+    link.querySelector("strong").textContent = count;
+    link.querySelector("small").textContent = visibleDays === 7 ? date.toLocaleDateString("nl-NL", { weekday: "short" }) : date.getDate();
+    link.querySelector(".activity-bar").style.height = (count / max * 100) + "%";
+  });
+}
+for (const button of document.querySelectorAll("[data-activity-days]")) {
+  button.addEventListener("click", () => {
+    visibleDays = Number(button.dataset.activityDays);
+    for (const option of document.querySelectorAll("[data-activity-days]")) option.setAttribute("aria-pressed", String(option === button));
+    drawActivity();
+  });
+}
+
 function updateEvents(eventsData) {
   const list = document.getElementById("events-list");
+  const visible = eventsData.events.slice(0, 5);
+  const keys = visible.map(event => event.type + ":" + event.id);
+  const fingerprint = JSON.stringify(visible);
+  if (list.dataset.fingerprint === fingerprint) return;
+  list.dataset.fingerprint = fingerprint;
   list.textContent = "";
-
-  for (let i = 0; i < eventsData.events.length && i < 5; i++) {
-    addEventItem(list, eventsData.events[i], false);
-  }
+  visible.forEach((event, index) => {
+    addEventItem(list, event, false);
+    if (previousEvents && !previousEvents.has(keys[index])) list.lastElementChild.classList.add("event-new");
+  });
+  previousEvents = new Set(keys);
 
   if (eventsData.events.length === 0) {
     addElement(list, "li", "events-empty", "Nog geen gebeurtenissen");
@@ -184,26 +238,16 @@ function updateEvents(eventsData) {
 }
 
 async function loadOverview() {
-  let modulesData;
-  let eventsData;
-
-  // mislukt het ophalen, dan blijft de oude data staan
-  try {
-    modulesData = await getModules();
-    eventsData = await getEvents(100, modulesData);
-  } catch (error) {
-    console.error(error);
-    showNoConnection();
-    return;
-  }
+  const modulesData = await getModules();
+  const eventsData = await getEvents(1000, modulesData, true);
 
   updateConnectionStatus(modulesData);
   updateTiles(modulesData, eventsData);
   const alertCount = updateAlerts(modulesData);
   updateSituation(modulesData, alertCount);
   updateEvents(eventsData);
+  recentDetections = eventsData.events.filter(event => event.type === "detection");
+  drawActivity();
 }
 
-// meteen laden en daarna elke 5 seconden opnieuw
-loadOverview();
-setInterval(loadOverview, REFRESH_SECONDS * 1000);
+startLiveUpdates(loadOverview);

@@ -305,3 +305,24 @@ button {
 .period-chart { display: grid; gap: .25rem; padding: 0; list-style: none; }
 .period-bar { display: grid; grid-template-columns: 6rem 1fr 2rem; gap: .5rem; align-items: center; }
 .period-bar meter { width: 100%; }
+
+.page-top, .live-tools, .quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.page-top { justify-content: space-between; margin-bottom: .75rem; }
+.page-top h1 { margin-bottom: 0; }
+.live-tools button, .quick-actions button { padding: .42rem .65rem; border: 1px solid #d5dce5; border-radius: .45rem; background: white; color: #243955; cursor: pointer; }
+.live-tools button:disabled { opacity: .5; cursor: default; }
+.quick-actions button[aria-pressed="true"] { border-color: #527b65; background: #e0efe5; color: #254c36; }
+#live-update { color: #526276; font-size: .85rem; }
+#live-update::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .4rem; border-radius: 50%; background: #8895a4; }
+#live-update[data-state="live"]::before { background: #328356; }
+#live-update[data-state="failed"]::before { background: #b42318; }
+.activity-card { margin-bottom: 1rem; }
+.activity-days { display: flex; align-items: stretch; gap: clamp(.12rem, 1vw, .65rem); min-height: 7rem; }
+.activity-day { flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: .25rem; padding: .2rem; color: #243955; text-decoration: none; font-size: .75rem; }
+.activity-day:hover { background: #edf4ef; border-radius: .35rem; }
+.activity-track { width: 100%; max-width: 2rem; display: flex; align-items: end; border-bottom: 1px solid #d5dce5; }
+.activity-bar { width: 100%; background: #5b8b72; border-radius: .25rem .25rem 0 0; transition: height .25s ease; }
+.date-shortcuts { margin-bottom: .75rem; }
+.event-new { animation: new-event 1.6s ease-out; }
+@keyframes new-event { from { background: #d9eee0; } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .event-new { animation: none; } .activity-bar { transition: none; } }

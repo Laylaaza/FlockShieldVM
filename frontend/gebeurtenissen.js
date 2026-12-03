@@ -1,18 +1,12 @@
 let snapshot = null;
 let selection = { from: "", to: "" };
-let loading = false;
+
 const byId = (id) => document.getElementById(id);
 const displayDate = new Intl.DateTimeFormat("nl-NL", { dateStyle: "long" });
 const decimal = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 });
 
-function localDay(value) {
-  const date = new Date(value);
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part) => String(part).padStart(2, "0")).join("-");
-}
-
 function matches(time) {
-  const day = localDay(time);
+  const day = browserDay(time);
   return (!selection.from || day >= selection.from) && (!selection.to || day <= selection.to);
 }
 
@@ -47,7 +41,7 @@ function renderStatistics(detections, actions) {
   const singleDay = selection.from && selection.from === selection.to;
   const buckets = new Map();
   for (const detection of detections) {
-    const key = singleDay ? String(new Date(detection.time).getHours()).padStart(2, "0") + ":00" : localDay(detection.time);
+    const key = singleDay ? String(new Date(detection.time).getHours()).padStart(2, "0") + ":00" : browserDay(detection.time);
     buckets.set(key, (buckets.get(key) || 0) + 1);
   }
   setText("period-chart-title", singleDay ? "Detecties per uur" : "Detecties per dag");
@@ -68,6 +62,7 @@ function renderStatistics(detections, actions) {
 }
 
 function renderPeriod() {
+  for (const button of document.querySelectorAll("[data-quick]")) button.setAttribute("aria-pressed", String(button.dataset.quick === activeShortcut));
   const label = selectionLabel();
   setText("date-selection", label);
   setText("stats-selection", label);
@@ -107,6 +102,7 @@ form.addEventListener("submit", (event) => {
     toInput.reportValidity();
     return;
   }
+  activeShortcut = "";
   selection = { from, to };
   byId("date-picker").open = false;
   byId("date-picker").querySelector("summary").focus();
@@ -115,6 +111,7 @@ form.addEventListener("submit", (event) => {
 byId("reset-filters").addEventListener("click", () => {
   form.reset();
   syncMode();
+  activeShortcut = "all";
   selection = { from: "", to: "" };
   byId("date-picker").open = false;
   byId("date-picker").querySelector("summary").focus();
@@ -122,22 +119,45 @@ byId("reset-filters").addEventListener("click", () => {
 });
 byId("open-statistics").addEventListener("click", () => byId("period-statistics").showModal());
 
+
+function applyQuickDate(from, to) {
+  selection = { from, to };
+  mode.value = from === to ? "day" : "range";
+  fromInput.value = from;
+  toInput.value = to;
+  syncMode();
+  renderPeriod();
+}
+
+let activeShortcut = "all";
+for (const button of document.querySelectorAll("[data-quick]")) {
+  button.addEventListener("click", () => {
+    activeShortcut = button.dataset.quick;
+    const now = new Date();
+    const relative = (days) => browserDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days));
+    if (activeShortcut === "all") applyQuickDate("", "");
+    else if (activeShortcut === "yesterday") applyQuickDate(relative(1), relative(1));
+    else applyQuickDate(relative(activeShortcut === "7" ? 6 : 0), relative(0));
+  });
+}
+
 async function loadEvents() {
-  if (loading) return;
-  loading = true;
   try {
     const modules = await getModules();
     snapshot = await getEvents(1000, modules, true);
     updateConnectionStatus(modules);
     renderPeriod();
-  } catch {
-    showNoConnection();
+  } catch (error) {
     if (!snapshot) setText("events-count", "Detecties konden niet worden opgehaald.");
-  } finally {
-    loading = false;
+    throw error;
   }
 }
 
-syncMode();
-loadEvents();
-setInterval(() => { if (!document.hidden) loadEvents(); }, REFRESH_SECONDS * 1000);
+const requestedDay = new URLSearchParams(location.search).get("date");
+if (requestedDay && /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && browserDay(requestedDay + "T12:00:00") === requestedDay) {
+  activeShortcut = "";
+  applyQuickDate(requestedDay, requestedDay);
+} else {
+  syncMode();
+}
+startLiveUpdates(loadEvents);

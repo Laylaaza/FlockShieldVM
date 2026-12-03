@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Overzicht - FlockShield</title>
-  <link rel="stylesheet" href="style.css?v=period1">
+  <link rel="stylesheet" href="style.css?v=live2">
 </head>
 <body>
   <header>
@@ -20,7 +20,7 @@
   </header>
 
   <main>
-    <h1>Overzicht</h1>
+    <div class="page-top"><h1>Overzicht</h1><div class="live-tools"><span id="live-update" role="status">Automatisch verversen</span><button type="button" id="live-toggle" aria-pressed="false">Pauzeren</button><button type="button" id="live-refresh">Nu verversen</button></div></div>
 
     <div id="situation-bar" class="situation" role="status">
       <span id="situation-text">Gegevens laden...</span>
@@ -53,6 +53,13 @@
       </div>
     </section>
 
+    <section class="card activity-card">
+      <div class="card-header"><h2>Detectieactiviteit</h2><div class="quick-actions" role="group" aria-label="Aantal dagen">
+        <button type="button" data-activity-days="7" aria-pressed="true">7 dagen</button><button type="button" data-activity-days="14" aria-pressed="false">14 dagen</button>
+      </div></div>
+      <p class="period-note">Klik op een dag om de detecties te bekijken. Gebaseerd op maximaal 1.000 recente detecties.</p>
+      <div id="activity-days" class="activity-days" aria-label="Detecties per dag"></div>
+    </section>
     <div class="columns">
       <div class="side">
         <section class="card">
@@ -71,8 +78,8 @@
     </div>
   </main>
 
-  <script src="dashboard-api.js?v=period1"></script>
-  <script src="helpers.js?v=period1"></script>
-  <script src="overzicht.js?v=period1"></script>
+  <script src="dashboard-api.js?v=live2"></script>
+  <script src="helpers.js?v=live2"></script>
+  <script src="overzicht.js?v=live2"></script>
 </body>
 </html>

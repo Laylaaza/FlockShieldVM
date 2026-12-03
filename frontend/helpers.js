@@ -159,3 +159,54 @@ function addEventItem(list, event, withDate) {
   addElement(text, "span", "event-title", description.title);
   addElement(text, "span", "event-detail", " " + description.detail);
 }
+function browserDay(value) {
+  const date = new Date(value);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(part => String(part).padStart(2, "0")).join("-");
+}
+
+function startLiveUpdates(load) {
+  const toggle = document.getElementById("live-toggle");
+  const button = document.getElementById("live-refresh");
+  const status = document.getElementById("live-update");
+  let paused = false;
+  let busy = false;
+  let last = "";
+  let failed = false;
+  function show() {
+    status.dataset.state = failed ? "failed" : paused ? "paused" : last ? "live" : "loading";
+    const text = paused ? "Live updates gepauzeerd" : failed ? "Verversen mislukt" :
+      last ? "Live · bijgewerkt om " + last : "Gegevens laden…";
+    if (status.textContent !== text) status.textContent = text;
+  }
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    button.disabled = true;
+    try {
+      await load();
+      last = formatTime(new Date(), true);
+      failed = false;
+    } catch {
+      failed = true;
+      showNoConnection();
+    } finally {
+      busy = false;
+      button.disabled = false;
+      show();
+    }
+  }
+  toggle.addEventListener("click", () => {
+    paused = !paused;
+    toggle.textContent = paused ? "Hervatten" : "Pauzeren";
+    toggle.setAttribute("aria-pressed", String(paused));
+    show();
+    if (!paused) refresh();
+  });
+  button.addEventListener("click", refresh);
+  const whenVisible = () => { if (!paused && !document.hidden) refresh(); };
+  document.addEventListener("visibilitychange", whenVisible);
+  setInterval(whenVisible, REFRESH_SECONDS * 1000);
+  show();
+  refresh();
+}
