@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f9">
+  <meta name="theme-color" content="#142844">
   <title>Statistieken · FlockShield</title>
   <link rel="stylesheet" href="style.css?v=stats1">
-  <link rel="stylesheet" href="analysis.css?v=stats2">
+  <link rel="stylesheet" href="analysis.css?v=stats3">
   <script defer src="vendor/chart.umd.js"></script>
-  <script type="module" src="analysis.js?v=stats2"></script>
+  <script type="module" src="analysis.js?v=stats3"></script>
 </head>
 <body class="statistics">
   <a class="skip" href="#main">Naar inhoud</a>
@@ -17,61 +17,47 @@
     <nav aria-label="Hoofdnavigatie"><a href="index.html">Overzicht</a><a id="back-to-events" href="gebeurtenissen.html">Gebeurtenissen</a></nav>
     <span id="sync" role="status">Gegevens laden…</span>
   </header>
-  <main class="shell" id="main">
-    <div class="page-top">
-      <div><h1>Statistieken</h1><p id="stats-period" class="period-note">Alle beschikbare datums</p></div>
-      <div class="live-tools"><button id="refresh" type="button">Vernieuwen</button></div>
+  <main id="main">
+    <section class="stats-hero">
+      <div><h1>Statistieken</h1><p id="stats-period">Alle beschikbare datums</p></div>
+      <button id="refresh" type="button">Vernieuwen</button>
+    </section>
+    <div class="stats-toolbar">
+      <div class="stats-switch" role="group" aria-label="Periode">
+        <button type="button" data-days="1">Vandaag</button><button type="button" data-days="7">7 dagen</button><button type="button" data-days="30">30 dagen</button>
+      </div>
+      <details class="stats-filter">
+        <summary>Eigen periode</summary>
+        <form id="filters">
+          <label>Vanaf <input name="from" type="date"></label>
+          <label>Tot en met <input name="to" type="date"></label>
+          <button type="submit">Toepassen</button>
+          <button type="reset">Alles tonen</button>
+        </form>
+      </details>
     </div>
-    <details class="filter-panel">
-      <summary>Filters</summary>
-      <form id="filters" class="filter-strip">
-      <label>Vanaf <input name="from" type="date"></label>
-      <label>Tot en met <input name="to" type="date"></label>
-      <label>AI-gegevensbron <select name="source"><option value="">Geen bron beschikbaar</option></select></label>
-      <label>AI-testscenario <select name="scenario"><option value="">Alle scenario’s</option></select></label>
-      <button class="button secondary" type="reset">Wis filters</button>
-      </form>
-    </details>
-    <p id="notice" class="notice" role="status" hidden></p>
-    <div id="period-summary" class="metrics stats-summary" aria-label="Totalen en gemiddelden"></div>
-    <div class="chart-controls quick-actions" role="group" aria-label="Kies een grafiek">
-      <button type="button" data-chart="activity" aria-pressed="true">Activiteit</button>
-      <button type="button" data-chart="activation" aria-pressed="false">Activeringen</button>
-      <button type="button" data-chart="scenario" aria-pressed="false">AI-scenario’s</button>
-      <button type="button" data-chart="reaction" aria-pressed="false">Reactietijd</button>
+    <p id="notice" class="stats-notice" role="status" hidden></p>
+    <dl id="metrics" class="stats-metrics" aria-label="Kerncijfers"></dl>
+    <div class="stats-layout">
+      <section class="stats-panel">
+        <div class="stats-switch chart-switch" role="group" aria-label="Grafiek">
+          <button type="button" data-chart="activity" aria-pressed="true">Activiteit</button>
+          <button type="button" data-chart="confidence" aria-pressed="false">Detectiezekerheid</button>
+          <button type="button" data-chart="activation" aria-pressed="false">Activeringen</button>
+          <button type="button" data-chart="reaction" aria-pressed="false">Reactietijd</button>
+        </div>
+        <div id="chart-content">
+          <h2 id="chart-title">Detectieactiviteit</h2>
+          <p id="chart-caption" class="stats-muted"></p>
+          <div id="chart-frame" class="stats-plot"></div>
+          <details id="chart-values" hidden><summary>Bekijk exacte waarden</summary><div id="chart-table"></div></details>
+        </div>
+      </section>
+      <aside class="stats-panel stats-facts" aria-labelledby="facts-title">
+        <h2 id="facts-title">In deze periode</h2>
+        <dl id="facts"></dl>
+      </aside>
     </div>
-    <div class="chart-workspace">
-      <section class="card chart-panel" data-chart-panel="activity">
-        <header><div class="label-row"><h2 id="activity-title">Detectieactiviteit</h2><button class="info" type="button" data-info="activity" aria-label="Uitleg over activiteit per dag">i</button></div><p id="activity-caption"></p></header>
-        <div class="chart-frame" id="activity-frame"></div>
-        <details id="activity-data"><summary>Bekijk waarden</summary><div></div></details>
-      </section>
-      <section class="card chart-panel" data-chart-panel="activation" hidden>
-        <header><div class="label-row"><h2>Uitkomst van afschrikacties</h2><button class="info" type="button" data-info="activation-chart" aria-label="Uitleg over uitkomsten van afschrikacties">i</button></div><p id="activation-caption"></p></header>
-        <div class="chart-frame" id="activation-frame"></div>
-        <details id="activation-data"><summary>Bekijk waarden</summary><div></div></details>
-      </section>
-      <section class="card chart-panel" data-chart-panel="scenario" hidden>
-        <header><div class="label-row"><h2>AI-uitkomsten per scenario</h2><button class="info" type="button" data-info="scenario" aria-label="Uitleg over AI-uitkomsten">i</button></div><p id="scenario-caption"></p></header>
-        <ul id="scenario-legend" class="chart-key" aria-label="Legenda" hidden>
-          <li><span style="--key:#3b7865"></span>Correct gedetecteerd</li>
-          <li><span style="--key:#c48b54"></span>Vals alarm</li>
-          <li><span style="--key:#a3656b"></span>Gemist</li>
-          <li><span style="--key:#88a0ad"></span>Correct afwezig</li>
-        </ul>
-        <div class="chart-frame" id="scenario-frame"></div>
-        <details id="scenario-data"><summary>Bekijk waarden</summary><div></div></details>
-      </section>
-      <section class="card chart-panel" data-chart-panel="reaction" hidden>
-        <header><div class="label-row"><h2>Reactietijd</h2><button class="info" type="button" data-info="reaction" aria-label="Uitleg over reactietijd">i</button></div><p id="reaction-caption">Van detectie tot bevestigde activering</p></header>
-        <div class="chart-frame" id="reaction-frame"></div>
-        <details id="reaction-data"><summary>Bekijk waarden</summary><div></div></details>
-      </section>
-    </div>
-    <details class="kpi-details">
-      <summary>AI-prestaties en datakwaliteit</summary>
-      <div id="metrics" class="metrics" aria-label="Kerncijfers"></div>
-    </details>
   </main>
 </body>
 </html>
