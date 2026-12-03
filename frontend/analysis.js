@@ -35,7 +35,7 @@ const explanations = {
   recall: ['Recall', 'Hoe vaak vond het model de vogels die werkelijk aanwezig waren? Correcte meldingen gedeeld door alle tests waarin vogels aanwezig waren, inclusief gemiste detecties.'],
   successful: ['Succesvolle activeringen', 'Bevestigde activeringen gedeeld door acties met een bekende uitkomst. Acties zonder betrouwbare bevestiging of fout tellen niet mee.'],
   completeness: ['Datavolledigheid', 'Aandeel opgehaalde detecties en afschrikacties met alle verplichte kernvelden voor het logboek. Een betrouwbaarheidsscore is optioneel.'],
-  activity: ['Activiteit per dag', 'Vergelijk het aantal detecties en afschrikopdrachten per dag in je browsertijdzone. De grafiek toont maximaal 31 dagen tot de gekozen einddatum of de laatste registratie. Een dag met nul registraties betekent dat er in de opgehaalde gegevens niets voor die dag staat.'],
+  activity: ['Detectieactiviteit', 'Vergelijk detecties en opdrachten per uur voor één dag en per dag voor langere perioden. De grafiek toont maximaal 31 dagen tot de gekozen einddatum of de laatste registratie. Een dag met nul registraties betekent dat er in de opgehaalde gegevens niets voor die dag staat.'],
   'activation-chart': ['Uitkomst van afschrikacties', 'De ring vergelijkt bevestigde, mislukte en onbevestigde acties. De grafiek telt alle opgehaalde acties in de gekozen periode. Het activeringspercentage bovenaan gebruikt alleen acties met een bekende uitkomst.'],
   scenario: ['AI-uitkomsten per scenario', 'Elke balk groepeert de uitkomsten van één scenario in een testronde. De lengte toont het aantal tests. Wissel van gegevensbron onder Filters om simulaties en prototypetests afzonderlijk te bekijken.'],
   reaction: ['Reactietijd', 'Elk punt is een bevestigde actie met een gekoppelde detectie. De hoogte toont hoeveel seconden er verstreken tussen de detectie en bevestiging. De stippellijn toont de mediaan. Beweeg over een punt of open Bekijk waarden voor het exacte tijdstip.'],
@@ -66,7 +66,7 @@ function options(name, choices, fallback = '') {
 
 function metric(key, title, numerator, denominator, note) {
   const value = denominator ? percentage.format(numerator / denominator) : '—';
-  return '<article class="metric"><div class="label-row"><h2>' + title +
+  return '<article class="card metric"><div class="label-row"><h2>' + title +
     '</h2><button class="info" type="button" data-info="' + key + '" aria-label="Uitleg over ' + title + '">i</button></div><strong>' + value + '</strong><small>' +
     html(denominator ? numerator + ' van ' + denominator + ' ' + note : note || 'Onvoldoende gegevens') + '</small></article>';
 }
@@ -102,12 +102,51 @@ function chart(name, config, message, values, height = 250) {
   }
 }
 
-const seriesStyle = { detection: '#3b7865', action: '#7387a0', failed: '#bd7664', unknown: '#c3b48a' };
+const seriesStyle = { detection: '#1D5BBF', action: '#8C9DB3', failed: '#bd7664', unknown: '#c3b48a' };
 const legend = { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14 } };
 const plotOptions = { responsive: true, maintainAspectRatio: false, animation: false };
 const countScale = { beginAtZero: true, ticks: { precision: 0 } };
 
+function renderHourlyActivity(detections, actions, message) {
+  id('activity-title').textContent = 'Activiteit per uur';
+  const labels = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0') + ':00');
+  const series = [
+    [detections, 'Detecties', 'detectie_tijdstip', '#1D5BBF'],
+    [actions, 'Afschrikopdrachten', 'opdracht_tijdstip', '#8C9DB3'],
+  ].filter(([rows]) => rows !== undefined);
+  const datasets = series.map(([rows, label, field, backgroundColor]) => {
+    const data = Array(24).fill(0);
+    for (const row of rows) {
+      const time = instant(row[field]);
+      if (time !== null) data[new Date(time).getHours()]++;
+    }
+    return { label, data, backgroundColor, borderRadius: 3, maxBarThickness: 26 };
+  });
+  const totals = datasets.map(({ data }) => data.reduce((sum, count) => sum + count, 0));
+  const hasData = totals.some(Boolean);
+  id('activity-caption').textContent = hasData
+    ? datasets.map(({ label }, index) => countFormat.format(totals[index]) + ' ' + label.toLowerCase()).join(' · ') + ' · Lokale tijd'
+    : 'Vogeldetecties en afschrikopdrachten';
+  chart('activity', hasData ? {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      ...plotOptions, interaction: { mode: 'index', intersect: false },
+      scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 12 } }, y: countScale },
+      plugins: { legend },
+    },
+  } : null, message || 'Geen detecties of opdrachten op deze dag.', hasData ? table(
+    ['Tijd', ...datasets.map(({ label }) => label)],
+    labels.map((label, index) => [label, ...datasets.map(({ data }) => data[index])]),
+  ) : '', 250);
+}
+
 function renderActivity(detections, actions, period, message) {
+  if (period.from && period.from === period.to) {
+    renderHourlyActivity(detections, actions, message);
+    return;
+  }
+  id("activity-title").textContent = "Activiteit per dag";
   const interval = 86400000;
   const counts = (rows, field) => {
     const result = new Map();
@@ -132,7 +171,7 @@ function renderActivity(detections, actions, period, message) {
     [actions, 'Afschrikopdrachten', seriesStyle.action, 1],
   ].filter(([rows]) => rows !== undefined).map(([, label, color, index]) => ({
     label, data: plotted.map((row) => row[index]), borderColor: color, backgroundColor: color,
-    pointRadius: 3, pointHoverRadius: 5, borderWidth: 2,
+    borderRadius: 3, maxBarThickness: 26,
   }));
   id('activity-caption').textContent = days.length ? [
     detections && countFormat.format(totals[0]) + ' detecties',
@@ -140,7 +179,7 @@ function renderActivity(detections, actions, period, message) {
     shortDate.format(days[0]) + ' – ' + shortDate.format(days.at(-1)) + ' (lokale tijd)',
   ].filter(Boolean).join(' · ') : 'Detecties en opdrachten per kalenderdag';
   chart('activity', days.length ? {
-    type: 'line',
+    type: 'bar',
     data: { labels: days.map((time) => shortDate.format(time)), datasets },
     options: {
       ...plotOptions, interaction: { mode: 'index', intersect: false },
@@ -195,7 +234,7 @@ function renderScenarios(groups, disabledMessage) {
       scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Aantal tests' } }, y: { stacked: true, grid: { display: false }, ticks: { autoSkip: false } } },
       plugins: { legend: { display: false }, tooltip: { callbacks: { title: (items) => labels[items[0].dataIndex] } } },
     },
-  } : null, disabledMessage || 'Onvoldoende geldige testuitkomsten.', hasData ? table(
+  } : null, disabledMessage || 'Geen geldige AI-testevaluaties voor deze periode en bron.', hasData ? table(
     ['Scenario', ...types.map(([, label]) => label)],
     labels.map((label, index) => [html(label), ...types.map(([key]) => series[index][key])]),
   ) : '', Math.max(230, 85 + labels.length * 42));
@@ -372,9 +411,9 @@ function renderInsights() {
   id("period-summary").innerHTML = [
     ["Detecties", !invalidPeriod && data.detections ? countFormat.format(detections.length) : "—", "In deze selectie"],
     ["Afschrikopdrachten", !invalidPeriod && data.actions ? countFormat.format(actions.length) : "—", "In deze selectie"],
-    ["Gem. detectiezekerheid", scores.length ? percentage.format(average(scores)) : "—", scores.length + " metingen"],
-    ["Gem. reactietijd", reactions.length ? decimal.format(average(reactions.map(point => point.y))) + " s" : "—", reactions.length + " gekoppelde acties"],
-  ].map(([label, value, note]) => '<article class="metric"><h2>' + label + '</h2><strong>' + value + '</strong><small>' + note + '</small></article>').join("");
+    ["Gem. detectiezekerheid", scores.length ? percentage.format(average(scores)) : "—", scores.length ? scores.length + " scores" : "Geen betrouwbaarheidsscores"],
+    ["Gem. reactietijd", reactions.length ? decimal.format(average(reactions.map(point => point.y))) + " s" : "—", reactions.length ? reactions.length + " gekoppelde acties" : "Geen gekoppelde, bevestigde acties"],
+  ].map(([label, value, note]) => '<article class="card metric"><h2>' + label + '</h2><strong>' + value + '</strong><small>' + note + '</small></article>').join("");
   const full = detections.filter((row) => complete(row, 'detection')).length + actions.filter((row) => complete(row, 'action')).length;
   const sufficientLog = data.detections && data.actions;
   id('metrics').innerHTML =
