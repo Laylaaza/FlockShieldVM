@@ -4,53 +4,15 @@ function updateTiles(modulesData, eventsData) {
 
   // zonder modules is er niets uit te rekenen
   if (modules.length === 0) {
-    setText("online-modules-value", "0 / 0");
-    setText("online-modules-note", "Nog geen modules aangemeld");
-    setText("lowest-battery-value", "-");
-    setText("lowest-battery-note", "Geen modules");
+
+
+
+
     setText("detections-value", "-");
     setText("detections-note", "Geen modules");
     setText("last-detection-value", "-");
     setText("last-detection-note", "Geen modules");
     return;
-  }
-
-  // modules online
-  const offlineNumbers = [];
-  for (const module of modules) {
-    if (getModuleStatus(module, serverTime) === "offline") {
-      offlineNumbers.push(module.id);
-    }
-  }
-  setText("online-modules-value", (modules.length - offlineNumbers.length) + " / " + modules.length);
-  if (offlineNumbers.length === 0) {
-    setText("online-modules-note", "Alle modules online");
-  } else {
-    setText("online-modules-note", offlineNumbers.length + " offline: module " + offlineNumbers.join(", "));
-  }
-
-  if (modules.some(module => getModuleStatus(module, serverTime) === "unknown")) {
-    setText("online-modules-value", "—");
-    setText("online-modules-note", "Geen contacttijd beschikbaar");
-  }
-
-  // laagste accu, modules zonder accu-waarde doen niet mee
-  let lowest = null;
-  for (const module of modules) {
-    if (isNumber(module.battery) && (lowest === null || module.battery < lowest.battery)) {
-      lowest = module;
-    }
-  }
-  if (lowest === null) {
-    setText("lowest-battery-value", "-");
-    setText("lowest-battery-note", "Geen accudata");
-  } else {
-    setText("lowest-battery-value", lowest.battery + "%");
-    if (lowest.battery < LOW_BATTERY_LIMIT) {
-      setText("lowest-battery-note", "Module " + lowest.id + ", onder de grens van " + LOW_BATTERY_LIMIT + "%");
-    } else {
-      setText("lowest-battery-note", "Module " + lowest.id + ", boven de grens van " + LOW_BATTERY_LIMIT + "%");
-    }
   }
 
   // detecties vandaag, "vandaag" is dezelfde dag als de servertijd
@@ -151,14 +113,6 @@ function updateAlerts(modulesData) {
         detail = "Geen data sinds " + formatTime(module.lastContact, false);
       }
       addAlert(list, "offline", "■", "Module " + module.id + " is offline", detail);
-      count++;
-    }
-  }
-
-  for (const module of modulesData.modules) {
-    if (getModuleStatus(module, modulesData.serverTime) === "low-battery") {
-      addAlert(list, "low-battery", "▼", "Accu van module " + module.id + " is " + module.battery + "%",
-        "Onder de grens van " + LOW_BATTERY_LIMIT + "%");
       count++;
     }
   }

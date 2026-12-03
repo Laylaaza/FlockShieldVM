@@ -1,6 +1,3 @@
-// accu onder dit percentage is "accu laag"
-const LOW_BATTERY_LIMIT = 20;
-
 // zoveel seconden zonder contact is "offline"
 const OFFLINE_AFTER_SECONDS = 30;
 
@@ -9,7 +6,6 @@ const REFRESH_SECONDS = 5;
 const STATUS_TEXT = {
   "calm": "Rustig",
   "active": "Actief",
-  "low-battery": "Accu laag",
   "offline": "Offline",
   "unknown": "Onbekend"
 };
@@ -17,7 +13,7 @@ const STATUS_TEXT = {
 // tijd van de laatste goede data, voor de melding bij geen verbinding
 let lastDataTime = null;
 
-// de volgorde telt: offline gaat voor accu laag, accu laag gaat voor actief
+// Een offline module toont geen actieve status.
 function getModuleStatus(module, serverTime) {
   // een module die nog nooit contact had telt als offline
   if (!module.lastContact) {
@@ -30,16 +26,12 @@ function getModuleStatus(module, serverTime) {
   if (secondsSinceContact > OFFLINE_AFTER_SECONDS) {
     return "offline";
   }
-  if (isNumber(module.battery) && module.battery < LOW_BATTERY_LIMIT) {
-    return "low-battery";
-  }
   if (module.isActive) {
     return "active";
   }
   return "calm";
 }
 
-// null is in JavaScript kleiner dan 20, dus een lege accu-waarde moet je eerst uitsluiten
 function isNumber(value) {
   return typeof value === "number";
 }

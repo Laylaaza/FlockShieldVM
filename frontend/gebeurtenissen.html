@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gebeurtenissen - FlockShield</title>
-  <link rel="stylesheet" href="style.css?v=live2">
+  <link rel="stylesheet" href="style.css?v=stats1">
 </head>
 <body>
   <header>
@@ -14,7 +14,6 @@
     <nav>
       <a href="index.html">Overzicht</a>
       <a href="gebeurtenissen.html" aria-current="page">Gebeurtenissen</a>
-      <a href="inzichten.html">Inzichten</a>
     </nav>
     <span id="connection-status">Verbinden...</span>
   </header>
@@ -38,7 +37,7 @@
             <button type="button" id="reset-filters">Wis filter</button>
           </form>
         </details>
-        <button type="button" id="open-statistics" disabled>Bekijk statistieken</button>
+        <button type="button" id="open-statistics" disabled>Zie statistieken</button>
       </div>
       <p class="period-note">Gebaseerd op maximaal 1.000 recente detecties en 1.000 afschrikopdrachten. Datums volgen de tijdzone van je browser.</p>
       <p id="events-count" class="events-count" role="status">Detecties laden…</p>
@@ -46,15 +45,8 @@
     </section>
   </main>
 
-  <dialog id="period-statistics" aria-labelledby="statistics-title">
-    <div class="card-header"><h2 id="statistics-title">Statistieken</h2><form method="dialog"><button autofocus>Sluiten</button></form></div>
-    <p id="stats-selection" class="period-note"></p>
-    <dl id="period-metrics" class="period-metrics"></dl>
-    <h3 id="period-chart-title">Detecties per dag</h3>
-    <ol id="period-chart" class="period-chart"></ol>
-  </dialog>
-  <script src="dashboard-api.js?v=live2"></script>
-  <script src="helpers.js?v=live2"></script>
-  <script src="gebeurtenissen.js?v=live2"></script>
+  <script src="dashboard-api.js?v=stats1"></script>
+  <script src="helpers.js?v=stats1"></script>
+  <script src="gebeurtenissen.js?v=stats1"></script>
 </body>
 </html>

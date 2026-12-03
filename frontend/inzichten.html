@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7f9">
-  <title>Inzichten · FlockShield</title>
-  <link rel="stylesheet" href="analysis.css?v=5">
+  <title>Statistieken · FlockShield</title>
+  <link rel="stylesheet" href="analysis.css?v=stats1">
   <script defer src="vendor/chart.umd.js"></script>
-  <script type="module" src="analysis.js?v=5"></script>
+  <script type="module" src="analysis.js?v=stats1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Naar inhoud</a>
@@ -17,15 +17,15 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 21s7-3 7-9V5l-7-3-7 3v7c0 6 7 9 7 9Z"/><path d="m8 13 4-4 4 4m-4-4v7"/></svg>
       </span>FlockShield</a>
       <nav aria-label="Hoofdnavigatie">
-        <a href="index.html">Live module</a>
-        <a href="inzichten.html" aria-current="page">Inzichten</a>
+        <a href="index.html">Overzicht</a>
+        <a id="back-to-events" href="gebeurtenissen.html">Gebeurtenissen</a>
       </nav>
       <button id="refresh" class="button" type="button">Vernieuwen</button>
     </div>
   </header>
   <main class="shell" id="main">
     <div class="page-heading insights-heading">
-      <div><h1>Inzichten</h1><p>Van vogeldetectie tot afschrikactie.</p></div>
+      <div><h1>Statistieken</h1><p id="stats-period">Alle beschikbare datums</p></div>
       <span id="sync" role="status">Gegevens laden…</span>
     </div>
     <details class="filter-panel">
@@ -39,11 +39,11 @@
       </form>
     </details>
     <p id="notice" class="notice" role="status" hidden></p>
+    <div id="period-summary" class="metrics" aria-label="Totalen en gemiddelden"></div>
     <div id="metrics" class="metrics" aria-label="Kerncijfers"></div>
     <div class="chart-controls" role="group" aria-label="Kies een grafiek">
       <button type="button" data-chart="activity" aria-pressed="true">Activiteit</button>
       <button type="button" data-chart="activation" aria-pressed="false">Activeringen</button>
-      <button type="button" data-chart="modules" aria-pressed="false">Per module</button>
       <button type="button" data-chart="scenario" aria-pressed="false">AI-scenario’s</button>
       <button type="button" data-chart="reaction" aria-pressed="false">Reactietijd</button>
     </div>
@@ -57,11 +57,6 @@
         <header><div class="label-row"><h2>Uitkomst van afschrikacties</h2><button class="info" type="button" data-info="activation-chart" aria-label="Uitleg over uitkomsten van afschrikacties">i</button></div><p id="activation-caption"></p></header>
         <div class="chart-frame" id="activation-frame"></div>
         <details id="activation-data"><summary>Bekijk waarden</summary><div></div></details>
-      </section>
-      <section class="panel chart-panel" data-chart-panel="modules" hidden>
-        <header><div class="label-row"><h2>Vergelijk modules</h2><button class="info" type="button" data-info="modules" aria-label="Uitleg over modulevergelijking">i</button></div><p id="modules-caption"></p></header>
-        <div class="chart-frame" id="modules-frame"></div>
-        <details id="modules-data"><summary>Bekijk waarden</summary><div></div></details>
       </section>
       <section class="panel chart-panel" data-chart-panel="scenario" hidden>
         <header><div class="label-row"><h2>AI-uitkomsten per scenario</h2><button class="info" type="button" data-info="scenario" aria-label="Uitleg over AI-uitkomsten">i</button></div><p id="scenario-caption"></p></header>

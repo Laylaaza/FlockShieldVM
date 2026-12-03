@@ -1,5 +1,5 @@
 import { getCollection } from './api.js';
-import { actionResult, complete, dayKey, distinct, inPeriod, instant, outcomes, reactionTimes } from './performance.js';
+import { actionResult, complete, dayKey, distinct, instant, outcomes, reactionTimes } from './performance.js';
 
 const id = (name) => document.getElementById(name);
 const filters = id('filters');
@@ -35,9 +35,8 @@ const explanations = {
   recall: ['Recall', 'Hoe vaak vond het model de vogels die werkelijk aanwezig waren? Correcte meldingen gedeeld door alle tests waarin vogels aanwezig waren, inclusief gemiste detecties.'],
   successful: ['Succesvolle activeringen', 'Bevestigde activeringen gedeeld door acties met een bekende uitkomst. Acties zonder betrouwbare bevestiging of fout tellen niet mee.'],
   completeness: ['Datavolledigheid', 'Aandeel opgehaalde detecties en afschrikacties met alle verplichte kernvelden voor het logboek. Een betrouwbaarheidsscore is optioneel.'],
-  activity: ['Activiteit per dag', 'Vergelijk het aantal detecties en afschrikopdrachten per UTC-dag. De grafiek toont maximaal 31 dagen tot de gekozen einddatum of de laatste registratie. Een dag met nul registraties betekent dat er in de opgehaalde gegevens niets voor die dag staat.'],
+  activity: ['Activiteit per dag', 'Vergelijk het aantal detecties en afschrikopdrachten per dag in je browsertijdzone. De grafiek toont maximaal 31 dagen tot de gekozen einddatum of de laatste registratie. Een dag met nul registraties betekent dat er in de opgehaalde gegevens niets voor die dag staat.'],
   'activation-chart': ['Uitkomst van afschrikacties', 'De ring vergelijkt bevestigde, mislukte en onbevestigde acties. De grafiek telt alle opgehaalde acties in de gekozen periode. Het activeringspercentage bovenaan gebruikt alleen acties met een bekende uitkomst.'],
-  modules: ['Vergelijk modules', 'Vergelijk hoeveel detecties en afschrikopdrachten per module zijn opgehaald. De grafiek toont maximaal twaalf modules met de meeste registraties. De tabel toont ook modules zonder registraties in deze selectie.'],
   scenario: ['AI-uitkomsten per scenario', 'Elke balk groepeert de uitkomsten van één scenario in een testronde. De lengte toont het aantal tests. Wissel van gegevensbron onder Filters om simulaties en prototypetests afzonderlijk te bekijken.'],
   reaction: ['Reactietijd', 'Elk punt is een bevestigde actie met een gekoppelde detectie. De hoogte toont hoeveel seconden er verstreken tussen de detectie en bevestiging. De stippellijn toont de mediaan. Beweeg over een punt of open Bekijk waarden voor het exacte tijdstip.'],
 };
@@ -113,7 +112,7 @@ function renderActivity(detections, actions, period, message) {
   const counts = (rows, field) => {
     const result = new Map();
     for (const row of rows || []) {
-      const key = dayKey(instant(row[field]));
+      const key = localStatsDay(instant(row[field]));
       if (key) result.set(key, (result.get(key) || 0) + 1);
     }
     return result;
@@ -138,8 +137,8 @@ function renderActivity(detections, actions, period, message) {
   id('activity-caption').textContent = days.length ? [
     detections && countFormat.format(totals[0]) + ' detecties',
     actions && countFormat.format(totals[1]) + ' opdrachten',
-    shortDate.format(days[0]) + ' – ' + shortDate.format(days.at(-1)) + ' (UTC)',
-  ].filter(Boolean).join(' · ') : 'Detecties en opdrachten per UTC-dag';
+    shortDate.format(days[0]) + ' – ' + shortDate.format(days.at(-1)) + ' (lokale tijd)',
+  ].filter(Boolean).join(' · ') : 'Detecties en opdrachten per kalenderdag';
   chart('activity', days.length ? {
     type: 'line',
     data: { labels: days.map((time) => shortDate.format(time)), datasets },
@@ -149,7 +148,7 @@ function renderActivity(detections, actions, period, message) {
       plugins: { legend },
     },
   } : null, message || 'Geen registraties met een datum in deze selectie.', days.length ? table(
-    ['Datum (UTC)', 'Detecties', 'Afschrikopdrachten'],
+    ['Datum', 'Detecties', 'Afschrikopdrachten'],
     days.map((time, index) => [dayKey(time), detections ? plotted[index][0] : '—', actions ? plotted[index][1] : '—']),
   ) : '', 310);
 }
@@ -168,40 +167,6 @@ function renderActivations(actions, successful, failed, message) {
   } : null, message || 'Geen afschrikacties in deze selectie.', total ? table(['Uitkomst', 'Aantal', 'Aandeel'],
     labels.map((label, index) => [label, counts[index], percentage.format(counts[index] / total)]),
   ) : '', 310);
-}
-
-function renderModuleComparison(detections, actions, message) {
-  const rows = new Map();
-  const item = (key) => {
-    if (!rows.has(key)) rows.set(key, { name: key ? 'Module ' + key : 'Onbekende module', detections: 0, actions: 0 });
-    return rows.get(key);
-  };
-  for (const module of data.modules || []) {
-    item(clean(module.module_id)).name = clean(module.naam) || clean(module.module_code) || 'Module ' + module.module_id;
-  }
-  for (const row of detections || []) item(clean(row.module_id)).detections++;
-  for (const row of actions || []) item(clean(row.module_id)).actions++;
-  const ordered = [...rows.values()].sort((a, b) => b.detections + b.actions - a.detections - a.actions || a.name.localeCompare(b.name, 'nl'));
-  const plotted = ordered.filter((row) => row.detections || row.actions).slice(0, 12);
-  id('modules-caption').textContent = plotted.length ? 'Aantal registraties per module · ' + plotted.length + ' in de grafiek' : 'Detecties en afschrikopdrachten per module';
-  const datasets = [
-    [detections, 'Detecties', 'detections', seriesStyle.detection],
-    [actions, 'Afschrikopdrachten', 'actions', seriesStyle.action],
-  ].filter(([records]) => records !== undefined).map(([, label, key, backgroundColor]) => ({
-    label, backgroundColor, data: plotted.map((row) => row[key]), borderRadius: 4, maxBarThickness: 14,
-  }));
-  chart('modules', plotted.length ? {
-    type: 'bar',
-    data: { labels: plotted.map(({ name }) => name.length > 24 ? name.slice(0, 23) + '…' : name), datasets },
-    options: {
-      ...plotOptions, indexAxis: 'y',
-      scales: { x: countScale, y: { grid: { display: false }, ticks: { autoSkip: false } } },
-      plugins: { legend, tooltip: { callbacks: { title: (items) => plotted[items[0].dataIndex].name } } },
-    },
-  } : null, message || 'Geen registraties per module in deze selectie.', !message && ordered.length ? table(
-    ['Module', 'Detecties', 'Afschrikopdrachten'],
-    ordered.map((row) => [html(row.name), detections ? row.detections : '—', actions ? row.actions : '—']),
-  ) : '', Math.max(260, 70 + plotted.length * 32));
 }
 
 function renderScenarios(groups, disabledMessage) {
@@ -357,6 +322,17 @@ function showNotices(notices) {
   id('notice').hidden = !notices.length;
 }
 
+function localStatsDay(time) {
+  if (time === null) return "";
+  const date = new Date(time);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, "0")).join("-");
+}
+
+function matchesStatsDate(time, { from, to }) {
+  const day = localStatsDay(time);
+  return (!from && !to) || Boolean(day && (!from || day >= from) && (!to || day <= to));
+}
+
 function renderInsights() {
   const rounds = new Map((data.rounds || []).map((row) => [String(row.testronde_id), row]));
   const sources = [...new Set([...rounds.values()].map((row) => clean(row.gegevensbron)).filter(Boolean))].sort();
@@ -374,13 +350,31 @@ function renderInsights() {
   form.scenario = filters.elements.scenario.value;
   const invalidPeriod = Boolean(form.to && form.from && form.to < form.from);
   const invalidMessage = invalidPeriod ? 'De einddatum ligt vóór de begindatum.' : '';
-  const detections = invalidPeriod ? [] : (data.detections || []).filter((row) => inPeriod(instant(row.detectie_tijdstip), form));
-  const actions = invalidPeriod ? [] : (data.actions || []).filter((row) => inPeriod(instant(row.opdracht_tijdstip), form));
+  const detections = invalidPeriod ? [] : (data.detections || []).filter((row) => matchesStatsDate(instant(row.detectie_tijdstip), form));
+  const actions = invalidPeriod ? [] : (data.actions || []).filter((row) => matchesStatsDate(instant(row.opdracht_tijdstip), form));
   const matching = invalidPeriod ? [] : evaluations.filter(({ title, round }) =>
-    (!form.scenario || title === form.scenario) && inPeriod(instant(round.uitgevoerd_op), form));
+    (!form.scenario || title === form.scenario) && matchesStatsDate(instant(round.uitgevoerd_op), form));
   const total = outcomes(matching.map(({ row }) => row));
   const successful = actions.filter((row) => actionResult(row) === 'success').length;
   const failed = actions.filter((row) => actionResult(row) === 'failed').length;
+  const formatDay = (day) => new Date(day + "T12:00:00").toLocaleDateString("nl-NL", { dateStyle: "long" });
+  id("stats-period").textContent = form.from && form.to
+    ? (form.from === form.to ? formatDay(form.from) : formatDay(form.from) + " – " + formatDay(form.to))
+    : form.from ? "Vanaf " + formatDay(form.from) : form.to ? "Tot en met " + formatDay(form.to) : "Alle beschikbare datums";
+  const back = new URLSearchParams();
+  if (form.from) back.set("from", form.from);
+  if (form.to) back.set("to", form.to);
+  id("back-to-events").href = "gebeurtenissen.html" + (back.size ? "?" + back : "");
+  const scores = detections.filter(row => clean(row.betrouwbaarheidsscore)).map(row => Number(row.betrouwbaarheidsscore))
+    .filter(score => Number.isFinite(score) && score >= 0 && score <= 1);
+  const reactions = reactionTimes(actions, data.detections || []);
+  const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  id("period-summary").innerHTML = [
+    ["Detecties", !invalidPeriod && data.detections ? countFormat.format(detections.length) : "—", "In deze selectie"],
+    ["Afschrikopdrachten", !invalidPeriod && data.actions ? countFormat.format(actions.length) : "—", "In deze selectie"],
+    ["Gem. detectiezekerheid", scores.length ? percentage.format(average(scores)) : "—", scores.length + " metingen"],
+    ["Gem. reactietijd", reactions.length ? decimal.format(average(reactions.map(point => point.y))) + " s" : "—", reactions.length + " gekoppelde acties"],
+  ].map(([label, value, note]) => '<article class="metric"><h2>' + label + '</h2><strong>' + value + '</strong><small>' + note + '</small></article>').join("");
   const full = detections.filter((row) => complete(row, 'detection')).length + actions.filter((row) => complete(row, 'action')).length;
   const sufficientLog = data.detections && data.actions;
   id('metrics').innerHTML =
@@ -404,14 +398,11 @@ function renderInsights() {
     case 'activation':
       renderActivations(data.actions && actions, successful, failed, invalidMessage || (!data.actions ? 'De acties konden niet worden opgehaald.' : ''));
       break;
-    case 'modules':
-      renderModuleComparison(data.detections && detections, data.actions && actions, operationalMessage);
-      break;
     case 'scenario':
       renderScenarios(groups, invalidMessage || (!data.rounds || !data.evaluations ? 'De testgegevens konden niet worden opgehaald.' : ''));
       break;
     case 'reaction':
-      renderReactions(reactionTimes(actions, data.detections || []), invalidMessage ||
+      renderReactions(reactions, invalidMessage ||
         (!data.actions || !data.detections ? 'De detecties of acties konden niet worden opgehaald.' : ''));
       break;
   }
@@ -431,7 +422,16 @@ async function refresh() {
   else id('sync').textContent = 'Gegevens laden…';
   const keys = moduleView ? (selected ? ['modules', 'detections', 'actions'] : ['modules']) : ['modules', 'detections', 'actions', 'rounds', 'evaluations'];
   const entries = keys.map((key) => [key, datasets[key]]);
-  const results = await Promise.allSettled(entries.map(([key, [path, collection]]) => {
+  const moduleList = getCollection(...datasets.modules.slice(0, 2));
+  const results = await Promise.allSettled(entries.map(async ([key, [path, collection]]) => {
+    if (key === "modules") return moduleList;
+    if (!moduleView && (key === "detections" || key === "actions")) {
+      const modules = await moduleList;
+      const module = modules.length === 1 ? modules[0] : modules.find(row => row.module_code === "FS001");
+      if (module?.module_id == null) throw new Error("Module niet gevonden");
+      const rows = await getCollection(path + "&module_id=" + encodeURIComponent(module.module_id), collection);
+      return rows.filter(row => String(row.module_id) === String(module.module_id));
+    }
     const route = key === 'actions' ? 'actions/history' : collection;
     const url = moduleView && key !== 'modules' ? route + '?limit=30&module_id=' + encodeURIComponent(selected) : path;
     return getCollection(url, collection);
@@ -488,6 +488,8 @@ if (moduleView) {
   id('prev').addEventListener('click', () => { page--; render(); });
   id('next').addEventListener('click', () => { page++; render(); });
 } else {
+  const requested = new URLSearchParams(location.search);
+  for (const name of ["from", "to"]) filters.elements[name].value = requested.get(name) || "";
   const controls = document.querySelectorAll('[data-chart]');
   const panels = document.querySelectorAll('[data-chart-panel]');
   for (const button of controls) {

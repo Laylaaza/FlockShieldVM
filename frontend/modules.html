@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Overzicht - FlockShield</title>
-  <link rel="stylesheet" href="style.css?v=live2">
+  <link rel="stylesheet" href="style.css?v=stats1">
 </head>
 <body>
   <header>
@@ -14,7 +14,6 @@
     <nav>
       <a href="index.html" aria-current="page">Overzicht</a>
       <a href="gebeurtenissen.html">Gebeurtenissen</a>
-      <a href="inzichten.html">Inzichten</a>
     </nav>
     <span id="connection-status">Verbinden...</span>
   </header>
@@ -28,18 +27,6 @@
     </div>
 
     <section class="tiles">
-      <div class="tile">
-        <div class="tile-label">Modules online</div>
-        <div class="tile-value" id="online-modules-value">-</div>
-        <div class="tile-note" id="online-modules-note">Laden...</div>
-      </div>
-
-      <div class="tile">
-        <div class="tile-label">Laagste accu</div>
-        <div class="tile-value" id="lowest-battery-value">-</div>
-        <div class="tile-note" id="lowest-battery-note">Laden...</div>
-      </div>
-
       <div class="tile">
         <div class="tile-label">Detecties vandaag</div>
         <div class="tile-value" id="detections-value">-</div>
@@ -78,8 +65,8 @@
     </div>
   </main>
 
-  <script src="dashboard-api.js?v=live2"></script>
-  <script src="helpers.js?v=live2"></script>
-  <script src="overzicht.js?v=live2"></script>
+  <script src="dashboard-api.js?v=stats1"></script>
+  <script src="helpers.js?v=stats1"></script>
+  <script src="overzicht.js?v=stats1"></script>
 </body>
 </html>
