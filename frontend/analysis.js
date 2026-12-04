@@ -1,5 +1,5 @@
 import { getCollection } from './api.js';
-import { instant, distinct, actionResult, reactionTimes, outcomes } from './performance.js';
+import { instant, distinct, actionResult, reactionTimes } from './performance.js';
 
 const id = (name) => document.getElementById(name);
 const form = id('filters');
@@ -230,39 +230,10 @@ function reactionChart(reactions) {
 const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 function renderModelMetrics() {
-  const panel = id('model-metrics');
-  const source = id('model-source');
-  if (!data.testRounds || !data.evaluations) {
-    id('model-source-row').hidden = true;
-    id('model-context').textContent = 'AI-testevaluaties konden niet worden opgehaald.';
-    panel.replaceChildren();
-    return;
-  }
-  const rounds = data.testRounds.filter((round) => inSelection(instant(round.uitgevoerd_op)));
-  const roundsById = new Map(rounds.map((round) => [String(round.testronde_id), round]));
-  const evaluations = data.evaluations.filter((row) => roundsById.has(String(row.testronde_id)));
-  const sourceOf = (row) => String(roundsById.get(String(row.testronde_id)).gegevensbron ?? '').trim() || 'Onbekende bron';
-  const sources = [...new Set(evaluations.map(sourceOf))].sort((a, b) => a.localeCompare(b, 'nl'));
-  const selected = sources.includes(source.value) ? source.value : sources[0] || '';
-  source.replaceChildren(...sources.map((name) => {
-    const option = node('option', name);
-    option.value = name;
-    return option;
-  }));
-  source.value = selected;
-  id('model-source-row').hidden = sources.length < 2;
-  const counts = outcomes(evaluations.filter((row) => sourceOf(row) === selected));
-  const tests = counts.tp + counts.fp + counts.fn + counts.tn;
-  id('model-context').textContent = selected
-    ? selected + ' · ' + integer.format(tests) + ' geldige tests' + (counts.invalid ? ' · ' + counts.invalid + ' ongeldige uitkomsten' : '')
-    : 'Geen AI-testevaluaties binnen deze periode.';
-  const predicted = counts.tp + counts.fp;
-  const present = counts.tp + counts.fn;
+  id('model-context').textContent = 'De live registraties bevatten geen onafhankelijke waarneming van vogelaanwezigheid.';
   showEntries('model-metrics', [
-    ['Precision', predicted ? percent.format(counts.tp / predicted) : '—',
-      predicted ? counts.tp + ' van ' + predicted + ' vogelmeldingen correct' : 'Geen geldige positieve voorspellingen'],
-    ['Recall', present ? percent.format(counts.tp / present) : '—',
-      present ? counts.tp + ' van ' + present + ' tests met vogels herkend' : 'Geen geldige tests met vogels aanwezig'],
+    ['Precision', '—', 'Er is geen verificatie van terechte meldingen en valse alarmen.'],
+    ['Recall', '—', 'Gemiste vogels worden niet geregistreerd.'],
   ], true);
 }
 
@@ -331,10 +302,6 @@ async function refresh() {
   id('sync').textContent = 'Gegevens laden…';
   failures = [];
   data = {};
-  const modelRequests = Promise.allSettled([
-    getCollection("ai/test-rounds", "test_rounds"),
-    getCollection("ai/evaluations", "evaluations"),
-  ]);
   try {
     const modules = await getCollection('modules', 'modules');
     const module = modules.length === 1 ? modules[0] : modules.find(({ module_code }) => module_code === 'FS001');
@@ -357,9 +324,6 @@ async function refresh() {
   } catch {
     failures.push('De modulegegevens konden niet worden opgehaald.');
   } finally {
-    const [rounds, evaluations] = await modelRequests;
-    if (rounds.status === "fulfilled") data.testRounds = distinct(rounds.value, "testronde_id");
-    if (evaluations.status === "fulfilled") data.evaluations = distinct(evaluations.value, "evaluatie_id");
     loaded = true;
     loading = false;
     id('refresh').disabled = false;
@@ -394,7 +358,6 @@ form.addEventListener('submit', (event) => {
   form.closest('details').querySelector('summary').focus();
 });
 form.addEventListener('reset', (event) => { event.preventDefault(); selectPeriod('', ''); });
-id('model-source').addEventListener('change', renderModelMetrics);
 id('refresh').addEventListener('click', refresh);
 const params = new URLSearchParams(location.search);
 const from = validDay(params.get('from'));

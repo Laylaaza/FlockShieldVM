@@ -26,7 +26,7 @@ function appendDetection(list, event) {
   const row = addElement(list, "li", "detection-row", "");
   const time = addElement(row, "time", "detection-time", formatTime(event.time, true));
   time.dateTime = event.time;
-  addElement(row, "span", "detection-name", "Vogeldetectie");
+  addElement(row, "span", "detection-name", event.test ? "Testdetectie" : "Vogeldetectie");
   const score = Number.isFinite(event.confidence) && event.confidence >= 0 && event.confidence <= 100
     ? event.confidence : null;
   const certainty = addElement(row, "div", "detection-certainty", "");

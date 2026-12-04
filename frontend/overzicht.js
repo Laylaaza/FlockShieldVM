@@ -196,7 +196,7 @@ function updateEvents(eventsData) {
 
 async function loadOverview() {
   const modulesData = await getModules();
-  const eventsData = await getEvents(1000, modulesData, true);
+  const eventsData = await getEvents(1000, modulesData, true, true);
 
   updateConnectionStatus(modulesData);
   updateTiles(modulesData, eventsData);

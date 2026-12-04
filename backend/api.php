@@ -204,7 +204,7 @@ elseif ($method === "GET" && $uri === "/api/detections") {
         LEFT JOIN dbo.Modules m
             ON d.module_id = m.module_id
         $where
-        ORDER BY d.detectie_tijdstip DESC
+        ORDER BY d.detectie_tijdstip DESC, d.ontvangen_op DESC, d.detectie_id DESC
     ");
     $statement->execute(
         $moduleId === null ? [] : [":module_id" => $moduleId]
@@ -230,7 +230,6 @@ elseif ($method === "POST" && $uri === "/api/detections") {
 
     // 2. Controleren of verplichte velden aanwezig zijn.
     $required = [
-        "module_id",
         "detectie_tijdstip",
         "invoerbron"
     ];
@@ -244,13 +243,8 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         }
     }
 
-    // 3. Module-ID controleren.
-    if (!is_numeric($data["module_id"]) ||
-        (int) $data["module_id"] < 1) {
-        sendJson([
-            "error" => "Ongeldig module_id"
-        ], 400);
-    }
+    // Alle detecties en bijbehorende acties horen bij de enige module.
+    $moduleId = 1;
 
     // 4. Betrouwbaarheidsscore controleren.
     $score = $data["betrouwbaarheidsscore"] ?? null;
@@ -318,7 +312,7 @@ elseif ($method === "POST" && $uri === "/api/detections") {
 
         $detectionStatement->execute([
             ":detectie_id" => $detectieId,
-            ":module_id" => (int) $data["module_id"],
+            ":module_id" => $moduleId,
             ":detectie_tijdstip" => $detectieTijdstip,
             ":ontvangen_op" => $ontvangenOp,
             ":score" => $score,
@@ -348,7 +342,7 @@ elseif ($method === "POST" && $uri === "/api/detections") {
 
         $actionStatement->execute([
             ":action_id" => $actionId,
-            ":module_id" => (int) $data["module_id"],
+            ":module_id" => $moduleId,
             ":detectie_id" => $detectieId,
             ":mechanisme_type" => $selectedMechanism,
             ":command_time" => gmdate("Y-m-d H:i:s.v"),
@@ -900,7 +894,7 @@ elseif ($method === "GET" && $uri === "/api/dashboard") {
         FROM (
             SELECT TOP 200 detectie_id
             FROM Detecties
-            ORDER BY detectie_tijdstip DESC
+            ORDER BY detectie_tijdstip DESC, ontvangen_op DESC, detectie_id DESC
         ) AS RecentDetections
     ")->fetchColumn();
 
@@ -918,7 +912,7 @@ elseif ($method === "GET" && $uri === "/api/dashboard") {
         FROM Detecties d
         LEFT JOIN Modules m
             ON d.module_id = m.module_id
-        ORDER BY d.detectie_tijdstip DESC
+        ORDER BY d.detectie_tijdstip DESC, d.ontvangen_op DESC, d.detectie_id DESC
     ")->fetch(PDO::FETCH_ASSOC);
 
     // --------------------------------

@@ -38,7 +38,7 @@ async function getModules() {
   const serverTime = toIsoUtc(data.serverTime) || new Date().toISOString();
   const selected = data.modules.length === 1 ? data.modules[0] : data.modules.find(module => module.module_code === "FS001");
   const query = selected ? "&module_id=" + encodeURIComponent(selected.module_id) : "";
-  const actionsData = selected ? await fetchJson("/actions?limit=100" + query) : {};
+  const actionsData = selected ? await fetchJson("/actions/history?limit=100" + query) : {};
   const actions = Array.isArray(actionsData.actions) ? actionsData.actions : [];
 
   const modules = [];
@@ -66,18 +66,28 @@ async function getModules() {
   return { serverTime, modules, query };
 }
 
-async function getEvents(limit, modulesData, includeAll = false) {
+function isTestDetection(detection) {
+  const source = String(detection.invoerbron ?? "").trim().toLowerCase();
+  const model = String(detection.model_versie ?? "").trim().toLowerCase();
+  return ["test", "simulatie", "simulation", "demo", "mock"].includes(source) || /^dashboard-demo(?:-|$)/.test(model);
+}
+
+async function getEvents(limit, modulesData, includeAll = false, liveOnly = false) {
   const module = modulesData.modules[0];
   if (!module) return { events: [], actionRecords: [] };
   const detectionsData = await fetchJson("/detections?limit=" + limit + modulesData.query);
-  const actionsData = await fetchJson("/actions?limit=" + limit + modulesData.query);
+  const actionsData = await fetchJson("/actions/history?limit=" + limit + modulesData.query);
   if (!Array.isArray(detectionsData.detections) || !Array.isArray(actionsData.actions)) {
-    throw new Error("Antwoord van /detections of /actions klopt niet");
+    throw new Error("Antwoord van /detections of /actions/history klopt niet");
   }
 
+  const now = Date.parse(modulesData.serverTime);
+  const detections = detectionsData.detections.filter(row =>
+    Number(row.module_id) === module.id && toIsoUtc(row.detectie_tijdstip));
+  const isLive = (row) => !isTestDetection(row) && Date.parse(toIsoUtc(row.detectie_tijdstip)) <= now;
   // kleine letters, want SQL Server geeft id's in hoofdletters
   const detectionsById = {};
-  for (const detection of detectionsData.detections.filter(row => Number(row.module_id) === module.id && toIsoUtc(row.detectie_tijdstip))) {
+  for (const detection of detections) {
     detectionsById[String(detection.detectie_id).toLowerCase()] = detection;
   }
 
@@ -89,6 +99,7 @@ async function getEvents(limit, modulesData, includeAll = false) {
   for (const action of actionsData.actions.filter(row => Number(row.module_id) === module.id && toIsoUtc(row.opdracht_tijdstip))) {
     const detectionId = action.detectie_id ? String(action.detectie_id).toLowerCase() : String(action.afschrikactie_id);
     const detection = detectionsById[detectionId];
+    if (liveOnly && ((detection && !isLive(detection)) || Date.parse(toIsoUtc(action.opdracht_tijdstip)) > now)) continue;
     detectionsWithAction[detectionId] = true;
     const failed = Boolean(action.foutmelding) || String(action.status).trim().toLowerCase() === FAILED_STATUS;
     const time = toIsoUtc(action.opdracht_tijdstip);
@@ -153,12 +164,14 @@ async function getEvents(limit, modulesData, includeAll = false) {
     });
   }
 
-  for (const detection of detectionsData.detections.filter(row => Number(row.module_id) === module.id && toIsoUtc(row.detectie_tijdstip))) {
+  for (const detection of detections) {
+    if (liveOnly && !isLive(detection)) continue;
     const score = toNumberOrNull(detection.betrouwbaarheidsscore);
     events.push({
       id: detection.detectie_id,
       time: toIsoUtc(detection.detectie_tijdstip),
       type: "detection",
+      test: isTestDetection(detection),
 
       moduleId: Number(detection.module_id),
       confidence: score === null ? null : Math.round(score * 100),
