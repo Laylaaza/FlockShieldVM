@@ -230,13 +230,12 @@ elseif ($method === "GET" && $uri === "/api/detections") {
 
 elseif ($method === "POST" && $uri === "/api/detections") {
 
-    // 1. De ontvangen JSON uitlezen.
     $data = getRequestData();
 
-    // 2. Controleren of verplichte velden aanwezig zijn.
     $required = [
         "detectie_tijdstip",
-        "invoerbron"
+        "invoerbron",
+        "betrouwbaarheidsscore"
     ];
 
     foreach ($required as $field) {
@@ -248,11 +247,8 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         }
     }
 
-    // Alle detecties en bijbehorende acties horen bij de enige module.
     $moduleId = 1;
-
-    // 4. Betrouwbaarheidsscore controleren.
-    $score = $data["betrouwbaarheidsscore"] ?? null;
+    $score = $data["betrouwbaarheidsscore"];
 
     if (!is_numeric($score) || $score < 0 || $score > 1) {
         sendJson([
@@ -260,22 +256,14 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         ], 400);
     }
 
-    if ((float) $score < 0.500) {
+    $score = (float) $score;
+    if ($score > 0.0 && $score < 0.500) {
         sendJson([
             "message" => "Betrouwbaarheidsscore lager dan 0.500. Detectie niet opgeslagen.",
             "betrouwbaarheidsscore" => $score,
             "opgeslagen" => false,
             "afschrikactie" => false
-        ], 200);
-    }
-
-    // 5. Detectie-ID controleren of genereren.
-    $detectieId = $data["detectie_id"] ?? null;
-
-    if ($detectieId !== null && !isValidUuid($detectieId)) {
-        sendJson([
-            "error" => "Ongeldige detectie_id"
-        ], 400);
+        ]);
     }
 
     $detectieTijdstip = normalizeDateTime(
@@ -286,24 +274,162 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         ? normalizeDateTime($data["ontvangen_op"])
         : utcNowWithMilliseconds();
 
-    if ($detectieId === null) {
-        $detectieId = $db->query("SELECT NEWID()")->fetchColumn();
-    }
-
-    // 6. Willekeurig een mechanisme kiezen.
-    $mechanisms = ["Strobe", "Spin", "Sound"];
-    $selectedMechanism = $mechanisms[array_rand($mechanisms)];
-
-    // 7. Een ID voor de afschrikactie genereren.
-    $actionId = $db->query("SELECT NEWID()")->fetchColumn();
-
-    // 8. Beide records opslaan binnen één transactie.
     $storageStep = "transaction";
     try {
         $db->beginTransaction();
-        $storageStep = "detection";
+        $storageStep = "latest action";
 
-        // De detectie opslaan.
+        // Laatste afschrikactie van deze module ophalen.
+        $latestStatement = $db->prepare("
+            SELECT TOP 1
+                detectie_id,
+                mechanisme_type,
+                status
+            FROM Afschrikacties WITH (UPDLOCK, HOLDLOCK)
+            WHERE module_id = :module_id
+            ORDER BY opdracht_tijdstip DESC, afschrikactie_id DESC
+        ");
+
+        $latestStatement->execute([
+            ":module_id" => $moduleId
+        ]);
+
+        $latestAction = $latestStatement->fetch(PDO::FETCH_ASSOC);
+
+        // --------------------------------------------
+        // SCORE 0.000: VOGEL IS VERDWENEN
+        // --------------------------------------------
+
+        if ($score == 0.0) {
+
+            // Als er nog geen eerdere detectie/actie is,
+            // hoeft er niets gestopt te worden.
+            if (!$latestAction) {
+                $db->commit();
+
+                sendJson([
+                    "message" => "Geen actieve afschrikactie gevonden",
+                    "opgeslagen" => false,
+                    "afschrikactie" => false
+                ]);
+            }
+
+            // Als het systeem al uit staat, geen tweede Off maken.
+            if (strcasecmp(
+                    $latestAction["mechanisme_type"],
+                    "Off"
+                ) === 0) {
+
+                $db->commit();
+
+                sendJson([
+                    "message" => "Systeem was al uitgeschakeld",
+                    "opgeslagen" => false,
+                    "afschrikactie" => false
+                ]);
+            }
+
+            // Oude startopdrachten die nog Pending zijn,
+            // mogen niet meer uitgevoerd worden.
+            $storageStep = "cancel pending start";
+            $cancelStatement = $db->prepare("
+                UPDATE Afschrikacties
+                SET status = 'failed'
+                WHERE module_id = :module_id
+                  AND status = 'Pending'
+                  AND mechanisme_type <> 'Off'
+            ");
+
+            $cancelStatement->execute([
+                ":module_id" => $moduleId
+            ]);
+
+            // Een stopopdracht aanmaken.
+            // Deze verwijst naar de laatst opgeslagen detectie.
+            $actionId = $db->query("SELECT NEWID()")->fetchColumn();
+
+            $storageStep = "stop action";
+            $stopStatement = $db->prepare("
+                INSERT INTO Afschrikacties (
+                    afschrikactie_id,
+                    module_id,
+                    detectie_id,
+                    mechanisme_type,
+                    opdracht_tijdstip,
+                    status
+                )
+                VALUES (
+                    :action_id,
+                    :module_id,
+                    :detectie_id,
+                    'Off',
+                    :command_time,
+                    'Pending'
+                )
+            ");
+
+            $stopStatement->execute([
+                ":action_id" => $actionId,
+                ":module_id" => $moduleId,
+                ":detectie_id" => $latestAction["detectie_id"],
+                ":command_time" => utcNowWithMilliseconds()
+            ]);
+
+            $db->commit();
+
+            sendJson([
+                "message" => "Vogel verdwenen. Stopopdracht aangemaakt.",
+                "betrouwbaarheidsscore" => $score,
+                "opgeslagen" => false,
+                "mechanisme" => "Off",
+                "afschrikactie_id" => $actionId,
+                "status" => "Pending"
+            ], 201);
+        }
+
+        // --------------------------------------------
+        // SCORE VANAF 0.500: VOGEL GEDETECTEERD
+        // --------------------------------------------
+
+        // Als er al een afschriksysteem actief hoort te zijn,
+        // maken we geen nieuwe detectie of startopdracht.
+        if (
+            $latestAction &&
+            strcasecmp($latestAction["mechanisme_type"], "Off") !== 0 &&
+            !in_array(strtolower(trim($latestAction["status"])), ["failed", "mislukt"], true)
+        ) {
+            $db->commit();
+
+            sendJson([
+                "message" => "Er is al een afschriksysteem actief",
+                "opgeslagen" => false,
+                "afschrikactie" => false,
+                "actief_mechanisme" => $latestAction["mechanisme_type"]
+            ]);
+        }
+
+        // Detectie-ID controleren of genereren.
+        $detectieId = $data["detectie_id"] ?? null;
+
+        if ($detectieId !== null && !isValidUuid($detectieId)) {
+            $db->rollBack();
+            sendJson([
+                "error" => "Ongeldige detectie_id"
+            ], 400);
+        }
+
+        if ($detectieId === null) {
+            $detectieId = $db->query("SELECT NEWID()")->fetchColumn();
+        }
+
+        // Willekeurig één systeem kiezen.
+        $mechanisms = ["Strobe", "Spin", "Sound"];
+        $selectedMechanism = $mechanisms[array_rand($mechanisms)];
+
+        $actionId = $db->query("SELECT NEWID()")->fetchColumn();
+
+        // Detectie opslaan.
+        $storageStep = "detection";
         $detectionStatement = $db->prepare("
             INSERT INTO Detecties (
                 detectie_id,
@@ -335,8 +461,8 @@ elseif ($method === "POST" && $uri === "/api/detections") {
             ":model_versie" => $data["model_versie"] ?? null
         ]);
 
-        // De bijbehorende afschrikactie opslaan.
-        $storageStep = "action";
+        // Startopdracht opslaan.
+        $storageStep = "start action";
         $actionStatement = $db->prepare("
             INSERT INTO Afschrikacties (
                 afschrikactie_id,
@@ -352,7 +478,7 @@ elseif ($method === "POST" && $uri === "/api/detections") {
                 :detectie_id,
                 :mechanisme_type,
                 :command_time,
-                :status
+                'Pending'
             )
         ");
 
@@ -361,13 +487,20 @@ elseif ($method === "POST" && $uri === "/api/detections") {
             ":module_id" => $moduleId,
             ":detectie_id" => $detectieId,
             ":mechanisme_type" => $selectedMechanism,
-            ":command_time" => utcNowWithMilliseconds(),
-            ":status" => "Pending"
+            ":command_time" => utcNowWithMilliseconds()
         ]);
 
-        // Beide databasebewerkingen definitief opslaan.
-        $storageStep = "commit";
         $db->commit();
+
+        sendJson([
+            "message" => "Detectie en afschrikopdracht opgeslagen",
+            "detectie_id" => $detectieId,
+            "betrouwbaarheidsscore" => $score,
+            "afschrikactie_id" => $actionId,
+            "gekozen_mechanisme" => $selectedMechanism,
+            "status" => "Pending",
+            "opgeslagen" => true
+        ], 201);
 
     } catch (PDOException $e) {
 
@@ -378,25 +511,16 @@ elseif ($method === "POST" && $uri === "/api/detections") {
             $e->errorInfo[1] ?? "-"
         ));
 
-        // Bij een fout beide bewerkingen terugdraaien.
         if ($db->inTransaction()) {
             $db->rollBack();
         }
 
         sendJson([
-            "error" => "Detectie of afschrikactie opslaan mislukt"
+            "error" => "Verwerken van detectie of stopopdracht mislukt"
         ], 500);
     }
-
-    // 9. Resultaat terugsturen.
-    sendJson([
-        "message" => "Detectie en afschrikopdracht opgeslagen",
-        "detectie_id" => $detectieId,
-        "afschrikactie_id" => $actionId,
-        "gekozen_mechanisme" => $selectedMechanism,
-        "status" => "Pending"
-    ], 201);
 }
+
 
 
 // --------------------------------------------------
