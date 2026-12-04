@@ -47,7 +47,10 @@ function updateTiles(modulesData, eventsData) {
     setText("last-detection-value", "-");
     setText("last-detection-note", "Nog geen detecties");
   } else {
-    setText("last-detection-value", formatTime(lastDetection.time, false));
+    const date = new Date(lastDetection.time).toLocaleDateString("nl-NL", {
+      day: "numeric", month: "short", year: "numeric"
+    });
+    setText("last-detection-value", date + " · " + formatTime(lastDetection.time, false));
     let note = "Detectie geregistreerd";
     if (isNumber(lastDetection.confidence)) {
       note = note + ", zekerheid " + lastDetection.confidence + "%";
