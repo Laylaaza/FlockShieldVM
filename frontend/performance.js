@@ -56,16 +56,45 @@ export function actionResult(row) {
   return 'unknown';
 }
 
+export function reactionMeasurements(actions, detections) {
+  const linked = new Map(detections.filter((row) => row.detectie_id)
+    .map((row) => [String(row.detectie_id).toLowerCase(), row]));
+  const reasons = { test: 0, unconfirmed: 0, unlinked: 0, invalidTime: 0 };
+  const points = [];
+  for (const action of actions) {
+    const detection = linked.get(String(action.detectie_id).toLowerCase());
+    const source = String(detection?.invoerbron ?? '').trim().toLowerCase();
+    const model = String(detection?.model_versie ?? '').trim().toLowerCase();
+    if (['test', 'simulatie', 'simulation', 'demo', 'mock'].includes(source) || /^dashboard-demo(?:-|$)/.test(model)) {
+      reasons.test++;
+      continue;
+    }
+    const end = instant(action.activering_bevestigd_op);
+    if (end === null || String(action.foutmelding ?? '').trim() ||
+      ['failed', 'failure', 'error', 'mislukt', 'fout'].includes(String(action.status ?? '').trim().toLowerCase())) {
+      reasons.unconfirmed++;
+      continue;
+    }
+    if (!detection) {
+      reasons.unlinked++;
+      continue;
+    }
+    const start = instant(detection.detectie_tijdstip);
+    const order = instant(action.opdracht_tijdstip);
+    // Oudere opdrachten zijn op hele seconden opgeslagen.
+    const roundedOrder = start !== null && order !== null && order % 1000 === 0 &&
+      Math.floor(start / 1000) * 1000 === order;
+    if (start === null || order === null || end < start || end < order || (order < start && !roundedOrder)) {
+      reasons.invalidTime++;
+      continue;
+    }
+    points.push({ x: end, y: (end - start) / 1000 });
+  }
+  return { points: points.sort((left, right) => left.x - right.x), reasons };
+}
+
 export function reactionTimes(actions, detections) {
-  const detectedAt = new Map(detections.filter((row) => row.detectie_id)
-    .map((row) => [String(row.detectie_id).toLowerCase(), instant(row.detectie_tijdstip)]));
-  return actions.flatMap((row) => {
-    const start = detectedAt.get(String(row.detectie_id).toLowerCase());
-    const end = instant(row.activering_bevestigd_op);
-    const order = instant(row.opdracht_tijdstip);
-    if (actionResult(row) !== 'success' || start == null || order < start || end < start) return [];
-    return [{ x: end, y: (end - start) / 1000 }];
-  }).sort((left, right) => left.x - right.x);
+  return reactionMeasurements(actions, detections).points;
 }
 
 export function complete(row, kind) {

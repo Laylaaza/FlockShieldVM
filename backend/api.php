@@ -76,6 +76,11 @@ function isValidUuid($value)
         );
 }
 
+function utcNowWithMilliseconds()
+{
+    return (new DateTimeImmutable("now", new DateTimeZone("UTC")))->format("Y-m-d H:i:s.v");
+}
+
 // Datum controleren en omzetten naar UTC.
 function normalizeDateTime($value)
 {
@@ -271,7 +276,7 @@ elseif ($method === "POST" && $uri === "/api/detections") {
 
     $ontvangenOp = isset($data["ontvangen_op"])
         ? normalizeDateTime($data["ontvangen_op"])
-        : gmdate("Y-m-d H:i:s.v");
+        : utcNowWithMilliseconds();
 
     if ($detectieId === null) {
         $detectieId = $db->query("SELECT NEWID()")->fetchColumn();
@@ -285,8 +290,10 @@ elseif ($method === "POST" && $uri === "/api/detections") {
     $actionId = $db->query("SELECT NEWID()")->fetchColumn();
 
     // 8. Beide records opslaan binnen één transactie.
+    $storageStep = "transaction";
     try {
         $db->beginTransaction();
+        $storageStep = "detection";
 
         // De detectie opslaan.
         $detectionStatement = $db->prepare("
@@ -321,6 +328,7 @@ elseif ($method === "POST" && $uri === "/api/detections") {
         ]);
 
         // De bijbehorende afschrikactie opslaan.
+        $storageStep = "action";
         $actionStatement = $db->prepare("
             INSERT INTO Afschrikacties (
                 afschrikactie_id,
@@ -345,14 +353,22 @@ elseif ($method === "POST" && $uri === "/api/detections") {
             ":module_id" => $moduleId,
             ":detectie_id" => $detectieId,
             ":mechanisme_type" => $selectedMechanism,
-            ":command_time" => gmdate("Y-m-d H:i:s.v"),
+            ":command_time" => utcNowWithMilliseconds(),
             ":status" => "Pending"
         ]);
 
         // Beide databasebewerkingen definitief opslaan.
+        $storageStep = "commit";
         $db->commit();
 
     } catch (PDOException $e) {
+
+        error_log(sprintf(
+            "FlockShield POST /api/detections failed at %s (SQLSTATE %s, driver code %s)",
+            $storageStep,
+            $e->errorInfo[0] ?? $e->getCode(),
+            $e->errorInfo[1] ?? "-"
+        ));
 
         // Bij een fout beide bewerkingen terugdraaien.
         if ($db->inTransaction()) {
@@ -566,7 +582,7 @@ elseif ($method === "POST" && $uri === "/api/actions") {
     }
 
     // Tijdstip van de bevestiging bepalen.
-    $confirmedTime = gmdate("Y-m-d H:i:s.v");
+    $confirmedTime = utcNowWithMilliseconds();
 
     // Bestaande afschrikactie bijwerken.
     $statement = $db->prepare("
