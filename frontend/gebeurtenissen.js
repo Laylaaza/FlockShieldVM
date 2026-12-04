@@ -16,17 +16,80 @@ function selectionLabel() {
   return from === to ? format(from) : format(from) + " – " + format(to);
 }
 
+
+const pageSize = 20;
+let page = 1;
+let rendered = "";
+const groupDate = new Intl.DateTimeFormat("nl-NL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+function appendDetection(list, event) {
+  const row = addElement(list, "li", "detection-row", "");
+  const time = addElement(row, "time", "detection-time", formatTime(event.time, true));
+  time.dateTime = event.time;
+  addElement(row, "span", "detection-name", "Vogeldetectie");
+  const score = Number.isFinite(event.confidence) && event.confidence >= 0 && event.confidence <= 100
+    ? event.confidence : null;
+  const certainty = addElement(row, "div", "detection-certainty", "");
+  if (score !== null) {
+    const meter = document.createElement("meter");
+    meter.max = 100;
+    meter.value = score;
+    meter.setAttribute("aria-label", "Detectiezekerheid " + score + " procent");
+    certainty.append(meter);
+    addElement(certainty, "span", "", score + "%");
+  } else {
+    addElement(certainty, "span", "", "Geen score");
+  }
+  addElement(row, "span", "detection-action" + (event.actionTaken ? " has-action" : ""),
+    event.actionTaken ? "Actie geregistreerd" : "Geen actie");
+}
+
+function renderTimeline(detections) {
+  const pages = Math.max(1, Math.ceil(detections.length / pageSize));
+  page = Math.min(page, pages);
+  const start = (page - 1) * pageSize;
+  const visible = detections.slice(start, start + pageSize);
+  const key = JSON.stringify([page, pages, detections.length, visible]);
+  if (key === rendered) return;
+  rendered = key;
+  const list = byId("events-list");
+  list.replaceChildren();
+  const totals = new Map();
+  for (const event of detections) {
+    const day = browserDay(event.time);
+    totals.set(day, (totals.get(day) || 0) + 1);
+  }
+  let previousDay;
+  let rows;
+  for (const event of visible) {
+    const day = browserDay(event.time);
+    if (day !== previousDay) {
+      const group = addElement(list, "section", "detection-group", "");
+      const heading = addElement(group, "div", "detection-group-heading", "");
+      const title = addElement(heading, "h3", "", groupDate.format(new Date(event.time)));
+      title.id = "detecties-" + day;
+      group.setAttribute("aria-labelledby", title.id);
+      addElement(heading, "span", "", totals.get(day) === 1 ? "1 detectie" : totals.get(day) + " detecties");
+      rows = addElement(group, "ol", "detection-rows", "");
+      previousDay = day;
+    }
+    appendDetection(rows, event);
+  }
+  if (!visible.length) addElement(list, "p", "timeline-empty", "Geen detecties in deze selectie.");
+  setText("events-count", detections.length === 1 ? "1 detectie" : detections.length + " detecties");
+  setText("page-indicator", "Pagina " + page + " van " + pages);
+  byId("timeline-pagination").hidden = pages <= 1;
+  byId("page-prev").disabled = page <= 1;
+  byId("page-next").disabled = page >= pages;
+}
+
 function renderPeriod() {
   for (const button of document.querySelectorAll("[data-quick]")) button.setAttribute("aria-pressed", String(button.dataset.quick === activeShortcut));
   const label = selectionLabel();
   setText("date-selection", label);
   if (!snapshot) return;
   const detections = snapshot.events.filter((event) => event.type === "detection" && matches(event.time));
-  const list = byId("events-list");
-  list.replaceChildren();
-  for (const event of detections) addEventItem(list, event, true);
-  setText("events-count", detections.length === 1 ? "1 detectie" : detections.length + " detecties");
-  if (!detections.length) addElement(list, "li", "events-empty", "Geen detecties in deze selectie.");
+  renderTimeline(detections);
   byId("open-statistics").disabled = false;
 }
 
@@ -55,6 +118,7 @@ form.addEventListener("submit", (event) => {
     return;
   }
   activeShortcut = "";
+  page = 1;
   selection = { from, to };
   byId("date-picker").open = false;
   byId("date-picker").querySelector("summary").focus();
@@ -64,6 +128,7 @@ byId("reset-filters").addEventListener("click", () => {
   form.reset();
   syncMode();
   activeShortcut = "all";
+  page = 1;
   selection = { from: "", to: "" };
   byId("date-picker").open = false;
   byId("date-picker").querySelector("summary").focus();
@@ -76,6 +141,7 @@ byId("open-statistics").addEventListener("click", () => {
 
 
 function applyQuickDate(from, to) {
+  page = 1;
   selection = { from, to };
   mode.value = from === to ? "day" : "range";
   fromInput.value = from;
@@ -118,4 +184,6 @@ if (validDay(from) && validDay(to) && to >= from) {
 } else {
   syncMode();
 }
+byId("page-prev").addEventListener("click", () => { if (page > 1) { page--; renderPeriod(); } });
+byId("page-next").addEventListener("click", () => { if (!byId("page-next").disabled) { page++; renderPeriod(); } });
 startLiveUpdates(loadEvents);

@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gebeurtenissen - FlockShield</title>
   <link rel="stylesheet" href="style.css?v=stats1">
+  <link rel="stylesheet" href="gebeurtenissen.css?v=1">
 </head>
-<body>
+<body class="events-page">
   <header>
     <a href="index.html" class="logo-link">
       <img src="logo.png" alt="FlockShield" class="logo" width="162" height="52">
@@ -19,9 +20,9 @@
   </header>
 
   <main>
-    <div class="page-top"><h1>Gebeurtenissen</h1><div class="live-tools"><span id="live-update" role="status">Automatisch verversen</span><button type="button" id="live-toggle" aria-pressed="false">Pauzeren</button><button type="button" id="live-refresh">Nu verversen</button></div></div>
+    <div class="events-hero"><h1>Gebeurtenissen</h1><div class="live-tools"><span id="live-update" role="status">Automatisch verversen</span><button type="button" id="live-toggle" aria-pressed="false">Pauzeren</button><button type="button" id="live-refresh">Nu verversen</button></div></div>
 
-    <section class="card">
+    <section class="card events-filter" aria-label="Datumfilter">
       <div class="quick-actions date-shortcuts" role="group" aria-label="Snelle datumkeuze">
         <button type="button" data-quick="today">Vandaag</button><button type="button" data-quick="yesterday">Gisteren</button>
         <button type="button" data-quick="7">Laatste 7 dagen</button><button type="button" data-quick="all" aria-pressed="true">Alles</button>
@@ -39,14 +40,19 @@
         </details>
         <button type="button" id="open-statistics" disabled>Zie statistieken</button>
       </div>
-      <p class="period-note">Gebaseerd op maximaal 1.000 recente detecties en 1.000 afschrikopdrachten. Datums volgen de tijdzone van je browser.</p>
-      <p id="events-count" class="events-count" role="status">Detecties laden…</p>
-      <ol id="events-list" class="events-list"></ol>
+      <p class="period-note">Laatste 1.000 detecties · tijden in je browsertijdzone</p>
+    </section>
+    <section class="timeline" aria-labelledby="timeline-title">
+      <div class="timeline-head"><h2 id="timeline-title">Detectielogboek</h2><p id="events-count" role="status">Detecties laden…</p></div>
+      <div id="events-list"></div>
+      <div class="timeline-pagination" id="timeline-pagination" hidden>
+        <button type="button" id="page-prev">Vorige</button><span id="page-indicator"></span><button type="button" id="page-next">Volgende</button>
+      </div>
     </section>
   </main>
 
   <script src="dashboard-api.js?v=stats1"></script>
   <script src="helpers.js?v=stats1"></script>
-  <script src="gebeurtenissen.js?v=stats1"></script>
+  <script src="gebeurtenissen.js?v=timeline1"></script>
 </body>
 </html>
