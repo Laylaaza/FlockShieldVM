@@ -254,11 +254,19 @@ elseif ($method === "POST" && $uri === "/api/detections") {
     // 4. Betrouwbaarheidsscore controleren.
     $score = $data["betrouwbaarheidsscore"] ?? null;
 
-    if ($score !== null &&
-        (!is_numeric($score) || $score < 0 || $score > 1)) {
+    if (!is_numeric($score) || $score < 0 || $score > 1) {
         sendJson([
             "error" => "Betrouwbaarheidsscore moet tussen 0 en 1 liggen"
         ], 400);
+    }
+
+    if ((float) $score < 0.500) {
+        sendJson([
+            "message" => "Betrouwbaarheidsscore lager dan 0.500. Detectie niet opgeslagen.",
+            "betrouwbaarheidsscore" => $score,
+            "opgeslagen" => false,
+            "afschrikactie" => false
+        ], 200);
     }
 
     // 5. Detectie-ID controleren of genereren.
