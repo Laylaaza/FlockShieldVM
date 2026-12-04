@@ -307,7 +307,7 @@ button {
 #live-update::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .4rem; border-radius: 50%; background: #8895a4; }
 #live-update[data-state="live"]::before { background: #328356; }
 #live-update[data-state="failed"]::before { background: #b42318; }
-.activity-card { margin-bottom: 1rem; }
+.activity-card { margin-top: 1rem; margin-bottom: 1rem; }
 .activity-days { display: flex; align-items: stretch; gap: clamp(.12rem, 1vw, .65rem); min-height: 7rem; }
 .activity-day { flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: .25rem; padding: .2rem; color: #243955; text-decoration: none; font-size: .75rem; }
 .activity-day:hover { background: #edf4ef; border-radius: .35rem; }
