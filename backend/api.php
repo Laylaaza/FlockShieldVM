@@ -545,20 +545,24 @@ elseif ($method === "GET" && $uri === "/api/actions/history") {
         }
     }
 
-    $where = $moduleId === null ? "" : "WHERE module_id = :module_id";
+    $moduleFilter = $moduleId === null ? "" : "AND a.module_id = :module_id";
     $statement = $db->prepare("
         SELECT TOP ($limit)
-            afschrikactie_id,
-            module_id,
-            detectie_id,
-            mechanisme_type,
-            opdracht_tijdstip,
-            activering_bevestigd_op,
-            status,
-            foutmelding
-        FROM dbo.Afschrikacties
-        $where
-        ORDER BY opdracht_tijdstip DESC
+            a.afschrikactie_id,
+            a.module_id,
+            a.detectie_id,
+            a.mechanisme_type,
+            a.opdracht_tijdstip,
+            a.activering_bevestigd_op,
+            a.status,
+            a.foutmelding,
+            d.betrouwbaarheidsscore
+        FROM dbo.Afschrikacties AS a
+        LEFT JOIN dbo.Detecties AS d
+            ON a.detectie_id = d.detectie_id
+        WHERE a.mechanisme_type <> 'Off'
+        $moduleFilter
+        ORDER BY a.opdracht_tijdstip DESC, a.afschrikactie_id DESC
     ");
     $statement->execute(
         $moduleId === null ? [] : [":module_id" => $moduleId]
