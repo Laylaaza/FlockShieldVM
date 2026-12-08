@@ -30,7 +30,7 @@ function evaluationBit($value): int
 function evaluationScore($value): string
 {
     if ((!is_string($value) && !is_int($value) && !is_float($value)) ||
-        !preg_match('/^(?:0(?:\.\d{1,4})?|1(?:\.0{1,4})?)$/D', (string) $value)) {
+        !preg_match('/^(?:0|0?\.\d{1,4}|1(?:\.0{1,4})?)$/D', (string) $value)) {
         throw new InvalidArgumentException('Scores en drempels moeten tussen 0 en 1 liggen, met maximaal vier decimalen.');
     }
     return number_format((float) $value, 4, '.', '');
