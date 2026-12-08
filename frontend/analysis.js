@@ -1,5 +1,5 @@
 import { getCollection } from './api.js';
-import { instant, distinct, actionResult, reactionMeasurements } from './performance.js?v=reaction1';
+import { instant, distinct, actionResult, reactionMeasurements } from './performance.js?v=reaction3';
 
 const id = (name) => document.getElementById(name);
 const form = id('filters');
@@ -12,6 +12,8 @@ const dateTime = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'short', timeStyl
 const clock = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const DAY = 86400000;
+// Meting van 82,996 s op 4 december 2026, door de gebruiker als onjuist gemeld.
+const excludedReactionActions = new Set(['4be0afe8-179b-4c8a-a73c-308c5b48c43a']);
 const colors = { blue: '#2465b5', teal: '#588c83', gray: '#8fa2ba', red: '#b76a64' };
 const plotOptions = {
   responsive: true, maintainAspectRatio: false,
@@ -201,16 +203,21 @@ function activationChart(counts) {
   });
 }
 
-function reactionChart(reactions, reasons) {
+function summarizeReactions(reactions) {
+  if (!reactions.length) return { median: null, mean: null };
   const durations = reactions.map(({ y }) => y).sort((a, b) => a - b);
   const middle = Math.floor(durations.length / 2);
   const median = durations.length % 2 ? durations[middle] : (durations[middle - 1] + durations[middle]) / 2;
+  return { median, mean: average(durations.map(value => Math.round(value * 1000))) / 1000 };
+}
+
+function reactionChart(reactions, reasons, { median, mean }) {
   const points = reactions.map(({ x, y }, index) => ({ x: index + 1, y, time: x }));
-  const excluded = [[reasons.test, 'test / simulatie'], [reasons.unconfirmed, 'zonder geldige bevestiging'], [reasons.unlinked, 'zonder gekoppelde detectie'], [reasons.invalidTime, 'tegenstrijdige tijdstippen']]
+  const excluded = [[reasons.manual, 'handmatig uitgesloten'], [reasons.test, 'test / simulatie'], [reasons.unconfirmed, 'zonder geldige bevestiging'], [reasons.unlinked, 'zonder gekoppelde detectie'], [reasons.invalidTime, 'tegenstrijdige tijdstippen']]
     .filter(([count]) => count > 0).map(([count, label]) => count + ' ' + label).join(' · ');
   drawChart({
     title: 'Reactietijd',
-    caption: (reactions.length ? reactions.length + ' metingen · mediaan ' + decimal.format(median) + ' s' : 'Van detectie tot bevestigde activering') + (excluded ? ' · Uitgesloten: ' + excluded : ''),
+    caption: (reactions.length ? reactions.length + ' metingen · mediaan ' + decimal.format(median) + ' s · gemiddelde ' + decimal.format(mean) + ' s' : 'Van detectie tot bevestigde activering') + (excluded ? ' · Uitgesloten: ' + excluded : ''),
     config: reactions.length ? {
       type: 'scatter',
       data: { datasets: [
@@ -230,14 +237,6 @@ function reactionChart(reactions, reasons) {
 }
 
 const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-
-function renderModelMetrics() {
-  id('model-context').textContent = 'De live registraties bevatten geen onafhankelijke waarneming van vogelaanwezigheid.';
-  showEntries('model-metrics', [
-    ['Precision', '—', 'Er is geen verificatie van terechte meldingen en valse alarmen.'],
-    ['Recall', '—', 'Gemiste vogels worden niet geregistreerd.'],
-  ], true);
-}
 
 function render() {
   const { from, to } = selection;
@@ -260,13 +259,14 @@ function render() {
   const counts = [0, 0, 0];
   const positions = { success: 0, failed: 1, unknown: 2 };
   for (const { row } of actions) counts[positions[actionResult(row)]]++;
-  const { points: reactions, reasons } = reactionMeasurements(actions.map(({ row }) => row), data.detections || []);
+  const { points: reactions, reasons } = reactionMeasurements(actions.map(({ row }) => row), data.detections || [], excludedReactionActions);
+  const reactionSummary = summarizeReactions(reactions);
   const activity = activityBuckets(detections, actions);
   showEntries('metrics', [
     ['Detecties', data.detections ? integer.format(detections.length) : '—'],
     ['Afschrikopdrachten', data.actions ? integer.format(actions.length) : '—'],
     ['Gem. detectiezekerheid', scores.length ? percent.format(average(scores)) : '—', scores.length ? scores.length + ' scores' : 'Geen scores beschikbaar'],
-    ['Gem. reactietijd', reactions.length ? decimal.format(average(reactions.map(({ y }) => y))) + ' s' : '—', data.actions && data.detections ? reactions.length + ' van ' + actions.length + ' opdrachten meetbaar' : 'Brongegevens ontbreken'],
+    ['Gem. reactietijd', reactions.length ? decimal.format(reactionSummary.mean) + ' s' : '—', data.actions && data.detections ? reactions.length + ' van ' + actions.length + ' opdrachten meetbaar' : 'Brongegevens ontbreken'],
   ], true);
   const peak = activity.buckets.reduce((best, bucket) => !best || bucket.detections > best.detections ? bucket : best, null);
   const latest = detections.reduce((last, item) => item.time !== null && (last === null || item.time > last) ? item.time : last, null);
@@ -279,8 +279,7 @@ function render() {
   if (chartType === 'activity') activityChart(activity);
   else if (chartType === 'confidence') confidenceChart(scores);
   else if (chartType === 'activation') activationChart(counts);
-  else reactionChart(reactions, reasons);
-  renderModelMetrics();
+  else reactionChart(reactions, reasons, reactionSummary);
   const notices = [...failures];
   if (data.detections?.length >= 1000 || data.actions?.length >= 1000) notices.push('De API toont maximaal 1.000 recente detecties en 1.000 recente opdrachten.');
   id('notice').textContent = notices.join(' ');

@@ -56,12 +56,16 @@ export function actionResult(row) {
   return 'unknown';
 }
 
-export function reactionMeasurements(actions, detections) {
+export function reactionMeasurements(actions, detections, excludedActionIds = null) {
   const linked = new Map(detections.filter((row) => row.detectie_id)
     .map((row) => [String(row.detectie_id).toLowerCase(), row]));
-  const reasons = { test: 0, unconfirmed: 0, unlinked: 0, invalidTime: 0 };
+  const reasons = { test: 0, unconfirmed: 0, unlinked: 0, invalidTime: 0, manual: 0 };
   const points = [];
   for (const action of actions) {
+    if (excludedActionIds?.has(String(action.afschrikactie_id).toLowerCase())) {
+      reasons.manual++;
+      continue;
+    }
     const detection = linked.get(String(action.detectie_id).toLowerCase());
     const source = String(detection?.invoerbron ?? '').trim().toLowerCase();
     const model = String(detection?.model_versie ?? '').trim().toLowerCase();

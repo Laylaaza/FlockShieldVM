@@ -100,6 +100,18 @@ function normalizeDateTime($value)
 // 3. VERBINDING MET SQL SERVER
 // --------------------------------------------------
 
+$evaluationPath = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
+$isEvaluationRequest = is_string($evaluationPath) && str_starts_with($evaluationPath, "/api/modelprestaties/");
+if ($isEvaluationRequest) {
+    require_once __DIR__ . '/modelprestaties.php';
+    header_remove('Access-Control-Allow-Origin');
+    header('Cache-Control: no-store');
+    if ($_SERVER["REQUEST_METHOD"] === "GET" && $evaluationPath === "/api/modelprestaties/toegang") {
+        sendJson(['beheer' => evaluationAdminAllowed()]);
+    }
+    requireEvaluationAccess($_SERVER["REQUEST_METHOD"], substr($evaluationPath, strlen('/api/modelprestaties')));
+}
+
 try {
     $db = new PDO(
         "sqlsrv:Server=$dbHost;Database=$dbName;Encrypt=true;TrustServerCertificate=true",
@@ -113,6 +125,9 @@ try {
     );
 
 } catch (PDOException $e) {
+    if ($isEvaluationRequest) {
+        sendJson(['error' => 'De evaluatiedatabase is tijdelijk niet bereikbaar.'], 503);
+    }
     sendJson([
         "error" => "Databaseverbinding mislukt",
         "message" => "Controleer de SQL Server-instellingen."
@@ -125,6 +140,10 @@ try {
 
 $method = $_SERVER["REQUEST_METHOD"];
 $uri = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
+
+if ($isEvaluationRequest) {
+    handleEvaluations($db, $method, $uri);
+}
 
 // --------------------------------------------------
 // 5. API STATUS

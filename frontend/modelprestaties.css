@@ -1,0 +1,30 @@
+.model-button, .model-dialog button { display: inline-block; padding: .5rem .75rem; border: 1px solid #cbd9e8; border-radius: 8px; background: #e9f2ff; color: #174e8c; font: inherit; cursor: pointer; }
+.model-button:disabled { opacity: .55; cursor: default; }
+.model-summary { margin-top: 14px; }
+.model-summary h2 { margin: 0; }
+.model-summary p { margin: .35rem 0 .7rem; }
+.model-dialog { width: min(940px, calc(100% - 24px)); max-height: 88vh; overflow: auto; box-sizing: border-box; border: 1px solid #dce5ed; border-radius: 14px; padding: clamp(12px, 3vw, 23px); color: #162a41; background: #fff; font: 1rem/1.5 Aptos, "Segoe UI", system-ui, sans-serif; }
+.model-dialog::backdrop { background: #13284499; }
+.model-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; border: 0; padding: 0; }
+.model-top h2 { margin: 0; }
+.model-filters, .model-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .55rem; margin: .75rem 0; }
+.model-filters label { display: grid; gap: .2rem; min-width: 0; }
+.model-filters :is(input, select, textarea) { box-sizing: border-box; width: 100%; padding: .4rem; border: 1px solid #cbd9e8; border-radius: 6px; background: white; font: inherit; }
+.model-filters button { align-self: end; }
+.model-warning { background: #fff2d6; color: #5a411e; padding: .5rem; border-radius: 8px; }
+.model-cards > * { background: #f3f6fa; border: 1px solid #dce5ed; padding: .6rem; border-radius: 9px; }
+.model-cards h3, .model-cards p, .model-cards dd { margin: 0; }
+.model-cards strong, .model-cards dd { display: block; font-size: clamp(1.05rem,3vw,1.65rem); font-weight: 700; }
+.model-matrix, .model-data-table { width: 100%; border-collapse: collapse; text-align: left; }
+.model-matrix :is(td,th), .model-data-table :is(td,th) { padding: .4rem; border: 1px solid #dce5ed; overflow-wrap: anywhere; }
+.model-matrix caption { text-align: left; font-weight: 700; }
+.model-matrix td strong { display: block; font-size: 1.25rem; }
+.model-matrix td span { font-size: .82rem; }
+.model-correct { background: #e7f2eb; }
+.model-incorrect { background: #f8eaea; }
+.model-chart { height: 175px; margin-top: .6rem; }
+.model-tools { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .55rem 0; }
+.model-table-wrap { overflow: auto; }
+.model-data-table { font-size: .86rem; }
+.model-data-table td button { margin: .1rem; }
+.model-dialog [hidden], .model-admin [hidden] { display: none !important; }

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modelprestaties beheren · FlockShield</title>
+  <link rel="stylesheet" href="style.css?v=stats1"><link rel="stylesheet" href="modelprestaties.css">
+  <script defer src="vendor/chart.umd.js"></script><script type="module" src="modelbeheer.js"></script>
+</head>
+<body>
+  <header><a href="index.html" class="logo-link"><img src="logo.png" alt="FlockShield" class="logo" width="162" height="52"></a>
+    <nav aria-label="Hoofdnavigatie"><a href="index.html">Overzicht</a><a href="gebeurtenissen.html">Gebeurtenissen</a><a href="inzichten.html">Statistieken</a></nav>
+  </header>
+  <main class="model-admin">
+    <h1>Modelprestaties beheren</h1>
+    <div class="model-tools"><button type="button" class="model-button" data-model-dialog>Bekijk recall en precision</button></div>
+    <p id="admin-status" role="status">Beheertoegang controleren…</p>
+    <section id="admin-content" hidden aria-label="Evaluaties beheren">
+      <dl id="admin-summary" class="model-cards"></dl>
+      <section class="card">
+        <h2>Evaluatieoverzicht</h2>
+        <div class="model-tools">
+          <button type="button" class="model-button" id="add-evaluation">Evaluatie toevoegen</button>
+          <button type="button" class="model-button" id="open-import">CSV importeren</button>
+          <a id="csv-template" download="flockshield-evaluaties.csv">CSV-template downloaden</a>
+        </div>
+        <form id="admin-filters" class="model-filters">
+          <label>Zoeken<input name="q" maxlength="255" type="search" placeholder="Bestand, sessie of model"></label>
+          <label>Type<select name="sim"><option value="">Alle typen</option><option value="0">Echt</option><option value="1">Gesimuleerd</option></select></label>
+          <label>Sorteren<select name="sort"><option value="">Nieuwste eerst</option><option value="old">Oudste eerst</option><option value="file">Testbestand</option><option value="session">Testsessie</option></select></label>
+          <button class="model-button" type="submit">Toepassen</button>
+        </form>
+        <div class="model-table-wrap" id="evaluation-table"></div>
+        <div class="model-tools"><button type="button" class="model-button" id="prev">Vorige</button><span id="pagination"></span><button type="button" class="model-button" id="next">Volgende</button></div>
+      </section>
+    </section>
+  </main>
+  <dialog id="evaluation-dialog" class="model-dialog" aria-labelledby="evaluation-title">
+    <header class="model-top"><h2 id="evaluation-title">Evaluatie</h2><form method="dialog"><button autofocus>Sluiten</button></form></header>
+    <form id="evaluation-form" class="model-filters">
+      <label>Testsessie<input name="test_sessie" required maxlength="100"></label>
+      <label>Testbestand<input name="testbestand" required maxlength="255"></label>
+      <label>Testdatum en tijd<input name="test_tijdstip" type="datetime-local" step="0.001" required></label>
+      <label>Vogel werkelijk aanwezig<select name="vogel_aanwezig" required><option value="">Kies</option><option value="1">Ja</option><option value="0">Nee</option></select></label>
+      <label>Vogel gedetecteerd door AI<select name="vogel_gedetecteerd" required><option value="">Kies</option><option value="1">Ja</option><option value="0">Nee</option></select></label>
+      <label>Detectiezekerheid (0–1)<input name="betrouwbaarheidsscore" type="number" step="0.0001" min="0" max="1"></label>
+      <label>Modelversie<input name="model_versie" required maxlength="100"></label>
+      <label>Detectiedrempel (0–1)<input name="confidence_threshold" type="number" step="0.0001" min="0" max="1" required></label>
+      <label>Gesimuleerd<select name="is_simulatie" required><option value="0">Nee</option><option value="1">Ja</option></select></label>
+      <label>Opmerking<textarea name="opmerking" maxlength="500"></textarea></label>
+      <p>Baseer de werkelijke aanwezigheid op een onafhankelijke waarneming. Resultaat: <strong id="evaluatie-uitkomst">—</strong></p>
+      <p id="evaluation-status" role="status"></p><button class="model-button" type="submit" id="save-evaluation">Opslaan</button>
+    </form>
+  </dialog>
+  <dialog id="import-dialog" class="model-dialog" aria-labelledby="import-title">
+    <header class="model-top"><h2 id="import-title">CSV importeren</h2><form method="dialog"><button autofocus>Sluiten</button></form></header>
+    <p>Gebruik het CSV-template met komma’s als scheidingsteken, 0 of 1 voor Ja/Nee en ISO 8601 met tijdzone voor de testdatum.</p>
+    <label>CSV-bestand <input type="file" id="csv-file" accept=".csv,text/csv"></label>
+    <p id="import-status" role="status"></p><div id="import-preview" class="model-table-wrap"></div>
+    <button id="confirm-import" class="model-button" type="button" disabled>Import bevestigen</button>
+  </dialog>
+</body>
+</html>

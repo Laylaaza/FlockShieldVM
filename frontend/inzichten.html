@@ -8,7 +8,9 @@
   <link rel="stylesheet" href="style.css?v=stats1">
   <link rel="stylesheet" href="analysis.css?v=stats4">
   <script defer src="vendor/chart.umd.js"></script>
-  <script type="module" src="analysis.js?v=reaction1"></script>
+  <script type="module" src="analysis.js?v=model1"></script>
+  <link rel="stylesheet" href="modelprestaties.css">
+  <script type="module" src="modelprestaties.js"></script>
 </head>
 <body class="statistics">
   <a class="skip" href="#main">Naar inhoud</a>
@@ -59,10 +61,10 @@
       </aside>
     </div>
     <section class="stats-panel model-summary" aria-labelledby="model-title">
-      <div class="model-heading">
-        <div><h2 id="model-title">Precision en recall</h2><p id="model-context" class="stats-muted">Beschikbaarheid controleren…</p></div>
-      </div>
-      <dl id="model-metrics" class="stats-metrics" aria-label="Precision en recall"></dl>
+      <h2 id="model-title">Modelprestaties</h2>
+      <p>Bekijk hoe nauwkeurig het vogelherkenningsmodel presteert op basis van gecontroleerde evaluaties.</p>
+      <div class="model-tools"><button class="model-button" type="button" data-model-dialog>Bekijk recall en precision</button>
+        <a href="modelbeheer.html">Evaluaties beheren</a></div>
     </section>
   </main>
 </body>
