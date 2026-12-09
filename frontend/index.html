@@ -4,13 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Overzicht - FlockShield</title>
-  <link rel="stylesheet" href="style.css?v=stats1">
-  <link rel="stylesheet" href="overzicht.css?v=2">
+  <link rel="stylesheet" href="sten-overzicht.css?v=1">
 </head>
-<body class="overview-page">
+<body>
   <header>
     <a href="index.html" class="logo-link">
-      <img src="logo.png" alt="FlockShield" class="logo" width="162" height="52">
+      <img src="sten-logo.png" alt="FlockShield" class="logo" width="162" height="52">
     </a>
     <nav>
       <a href="index.html" aria-current="page">Overzicht</a>
@@ -20,7 +19,7 @@
   </header>
 
   <main>
-    <div class="page-top"><h1>Overzicht</h1><div class="live-tools"><span id="live-update" role="status">Automatisch verversen</span><button type="button" id="live-toggle" aria-pressed="false">Pauzeren</button><button type="button" id="live-refresh">Nu verversen</button></div></div>
+    <h1>Overzicht</h1>
 
     <div id="situation-bar" class="situation" role="status">
       <span id="situation-text">Gegevens laden...</span>
@@ -28,6 +27,18 @@
     </div>
 
     <section class="tiles">
+      <div class="tile">
+        <div class="tile-label">Modules online</div>
+        <div class="tile-value" id="online-modules-value">-</div>
+        <div class="tile-note" id="online-modules-note">Laden...</div>
+      </div>
+
+      <div class="tile">
+        <div class="tile-label">Laagste accu</div>
+        <div class="tile-value" id="lowest-battery-value">-</div>
+        <div class="tile-note" id="lowest-battery-note">Laden...</div>
+      </div>
+
       <div class="tile">
         <div class="tile-label">Detecties vandaag</div>
         <div class="tile-value" id="detections-value">-</div>
@@ -42,18 +53,9 @@
     </section>
 
     <div class="columns">
-      <div class="overview-activity">
-        <section class="card activity-card">
-          <div class="card-header"><h2>Detectieactiviteit</h2><div class="quick-actions" role="group" aria-label="Aantal dagen">
-            <button type="button" data-activity-days="7" aria-pressed="true">7 dagen</button><button type="button" data-activity-days="14" aria-pressed="false">14 dagen</button>
-          </div></div>
-          <p class="period-note">Klik op een dag om de detecties te bekijken. Testdetecties en toekomstige tijdstippen tellen niet mee.</p>
-          <div id="activity-days" class="activity-days" aria-label="Detecties per dag"></div>
-        </section>
-        <section class="card overview-field" aria-labelledby="field-title">
-          <h2 id="field-title">Veldkaart</h2>
-          <p class="period-note">Zone-indeling van het veld.</p>
-          <svg id="field-map" viewBox="-90 -50 600 400" role="img"
+      <section class="card map-card">
+        <h2>Veldkaart</h2>
+        <svg id="field-map" viewBox="-90 -50 600 400" role="img"
              aria-label="Veldkaart met vier zones: A links, B boven, C rechts en D onder">
           <polygon id="zone-a" class="zone" points="0,0 80,60 80,240 0,300" />
           <polygon id="zone-b" class="zone" points="0,0 400,0 320,60 80,60" />
@@ -65,9 +67,17 @@
           <text class="zone-label" x="200" y="35">Zone B</text>
           <text class="zone-label" x="360" y="155">Zone C</text>
           <text class="zone-label" x="200" y="275">Zone D</text>
+
+          <g id="modules-layer"></g>
         </svg>
-        </section>
-      </div>
+
+        <ul class="legend">
+          <li><span class="legend-calm" aria-hidden="true">●</span> Rustig</li>
+          <li><span class="legend-active" aria-hidden="true">▲</span> Actief</li>
+          <li><span class="legend-low-battery" aria-hidden="true">▼</span> Accu laag</li>
+          <li><span class="legend-offline" aria-hidden="true">■</span> Offline</li>
+        </ul>
+      </section>
 
       <div class="side">
         <section class="card">
@@ -87,7 +97,7 @@
   </main>
   
   <script src="dashboard-api.js?v=sten1"></script>
-  <script src="helpers.js?v=livedata1"></script>
-  <script src="overzicht.js?v=livedata1"></script>
+  <script src="sten-helpers.js?v=1"></script>
+  <script src="sten-overzicht.js?v=1"></script>
 </body>
 </html>
