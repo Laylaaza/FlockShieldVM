@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Overzicht - FlockShield</title>
   <link rel="stylesheet" href="style.css?v=stats1">
-  <link rel="stylesheet" href="overzicht.css?v=1">
+  <link rel="stylesheet" href="overzicht.css?v=2">
 </head>
 <body class="overview-page">
   <header>
@@ -42,13 +42,32 @@
     </section>
 
     <div class="columns">
-      <section class="card activity-card">
-        <div class="card-header"><h2>Detectieactiviteit</h2><div class="quick-actions" role="group" aria-label="Aantal dagen">
-          <button type="button" data-activity-days="7" aria-pressed="true">7 dagen</button><button type="button" data-activity-days="14" aria-pressed="false">14 dagen</button>
-        </div></div>
-        <p class="period-note">Klik op een dag om de detecties te bekijken. Testdetecties en toekomstige tijdstippen tellen niet mee.</p>
-        <div id="activity-days" class="activity-days" aria-label="Detecties per dag"></div>
-      </section>
+      <div class="overview-activity">
+        <section class="card activity-card">
+          <div class="card-header"><h2>Detectieactiviteit</h2><div class="quick-actions" role="group" aria-label="Aantal dagen">
+            <button type="button" data-activity-days="7" aria-pressed="true">7 dagen</button><button type="button" data-activity-days="14" aria-pressed="false">14 dagen</button>
+          </div></div>
+          <p class="period-note">Klik op een dag om de detecties te bekijken. Testdetecties en toekomstige tijdstippen tellen niet mee.</p>
+          <div id="activity-days" class="activity-days" aria-label="Detecties per dag"></div>
+        </section>
+        <section class="card overview-field" aria-labelledby="field-title">
+          <h2 id="field-title">Veldkaart</h2>
+          <p class="period-note">Zone-indeling van het veld.</p>
+          <svg id="field-map" viewBox="-90 -50 600 400" role="img"
+             aria-label="Veldkaart met vier zones: A links, B boven, C rechts en D onder">
+          <polygon id="zone-a" class="zone" points="0,0 80,60 80,240 0,300" />
+          <polygon id="zone-b" class="zone" points="0,0 400,0 320,60 80,60" />
+          <polygon id="zone-c" class="zone" points="400,0 400,300 320,240 320,60" />
+          <polygon id="zone-d" class="zone" points="0,300 400,300 320,240 80,240" />
+          <rect class="crop-field" x="80" y="60" width="240" height="180" />
+
+          <text class="zone-label" x="40" y="155">Zone A</text>
+          <text class="zone-label" x="200" y="35">Zone B</text>
+          <text class="zone-label" x="360" y="155">Zone C</text>
+          <text class="zone-label" x="200" y="275">Zone D</text>
+        </svg>
+        </section>
+      </div>
 
       <div class="side">
         <section class="card">

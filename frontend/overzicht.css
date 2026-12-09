@@ -12,3 +12,9 @@
 @media (max-width: 900px) {
   .overview-page .columns { grid-template-columns: minmax(0, 1fr); }
 }
+
+.overview-activity { display: grid; gap: 16px; min-width: 0; }
+.overview-field #field-map { display: block; width: 100%; max-height: 300px; }
+.overview-field .zone { fill: #e6ece2; stroke: #637b67; stroke-width: 2; }
+.overview-field .crop-field { fill: #f5f3e8; stroke: #637b67; stroke-width: 2; }
+.overview-field .zone-label { fill: #304337; font-size: 15px; text-anchor: middle; }
