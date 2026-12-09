@@ -36,7 +36,7 @@ async function getModules() {
   }
 
   const serverTime = toIsoUtc(data.serverTime) || new Date().toISOString();
-  const selected = data.modules.length === 1 ? data.modules[0] : data.modules.find(module => module.module_code === "FS001");
+  const selected = data.modules.find(module => Number(module.module_id) === 1);
   const query = selected ? "&module_id=" + encodeURIComponent(selected.module_id) : "";
   const actionsData = selected ? await fetchJson("/actions/history?limit=100" + query) : {};
   const actions = Array.isArray(actionsData.actions) ? actionsData.actions : [];

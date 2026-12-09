@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Overzicht - FlockShield</title>
   <link rel="stylesheet" href="style.css?v=stats1">
+  <link rel="stylesheet" href="overzicht.css?v=1">
 </head>
-<body>
+<body class="overview-page">
   <header>
     <a href="index.html" class="logo-link">
       <img src="logo.png" alt="FlockShield" class="logo" width="162" height="52">
@@ -40,14 +41,15 @@
       </div>
     </section>
 
-    <section class="card activity-card">
-      <div class="card-header"><h2>Detectieactiviteit</h2><div class="quick-actions" role="group" aria-label="Aantal dagen">
-        <button type="button" data-activity-days="7" aria-pressed="true">7 dagen</button><button type="button" data-activity-days="14" aria-pressed="false">14 dagen</button>
-      </div></div>
-      <p class="period-note">Klik op een dag om de detecties te bekijken. Testdetecties en toekomstige tijdstippen tellen niet mee.</p>
-      <div id="activity-days" class="activity-days" aria-label="Detecties per dag"></div>
-    </section>
     <div class="columns">
+      <section class="card activity-card">
+        <div class="card-header"><h2>Detectieactiviteit</h2><div class="quick-actions" role="group" aria-label="Aantal dagen">
+          <button type="button" data-activity-days="7" aria-pressed="true">7 dagen</button><button type="button" data-activity-days="14" aria-pressed="false">14 dagen</button>
+        </div></div>
+        <p class="period-note">Klik op een dag om de detecties te bekijken. Testdetecties en toekomstige tijdstippen tellen niet mee.</p>
+        <div id="activity-days" class="activity-days" aria-label="Detecties per dag"></div>
+      </section>
+
       <div class="side">
         <section class="card">
           <h2>Aandacht nodig</h2>
@@ -64,8 +66,8 @@
       </div>
     </div>
   </main>
-
-  <script src="dashboard-api.js?v=history2"></script>
+  
+  <script src="dashboard-api.js?v=sten1"></script>
   <script src="helpers.js?v=livedata1"></script>
   <script src="overzicht.js?v=livedata1"></script>
 </body>

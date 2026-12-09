@@ -1,0 +1,14 @@
+.overview-page .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.overview-page .columns .activity-card { margin: 0; min-width: 0; }
+.overview-page .activity-days { overflow-x: auto; }
+
+@media (max-width: 900px) {
+  .overview-page .columns { grid-template-columns: minmax(0, 1fr); }
+}
